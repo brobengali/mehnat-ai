@@ -3,6 +3,7 @@ import type {
   EvidenceSourceType,
   ExplanationResponse,
   LanguageCode,
+  PrismTriageResponse,
   ReminderResponse,
 } from "@/types/audit";
 
@@ -79,4 +80,14 @@ export function fetchExplanation(
 
 export function fetchReminder(caseId: string): Promise<ReminderResponse> {
   return request<ReminderResponse>(`/api/cases/${caseId}/reminder`);
+}
+
+export function runPrismTriage(
+  caseId: string,
+  contradictionId: string
+): Promise<PrismTriageResponse> {
+  return request<PrismTriageResponse>(
+    `/api/cases/${caseId}/prism-triage?contradiction_id=${encodeURIComponent(contradictionId)}`,
+    { method: "POST" }
+  );
 }

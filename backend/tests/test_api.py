@@ -51,6 +51,16 @@ def test_demo_flow_resolve_and_explain():
     assert "₹4,500" in rem["message_contractor_lang"]
 
 
+def test_prism_triage_endpoint():
+    client.post("/api/cases/demo/reset")
+    resp = client.post("/api/cases/case-bengaluru-nov-2026/prism-triage")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["model"] == "sarvam-prism"
+    assert len(data["options"]) == 3
+    assert float(data["recommended_value"]) == 26.0
+
+
 def test_submit_additional_upi_evidence():
     client.post("/api/cases/demo/reset")
     resp = client.post(

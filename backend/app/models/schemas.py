@@ -173,3 +173,19 @@ class ReminderResponse(BaseModel):
     message_contractor_lang: str
     message_worker_lang: str
     message_english: str
+
+
+class PrismOptionScore(BaseModel):
+    label: str
+    value: Decimal
+    probability: float = Field(ge=0.0, le=1.0)
+    rationale: str
+
+
+class PrismTriageResponse(BaseModel):
+    model: str = "sarvam-prism"
+    question: str
+    recommended_value: Decimal
+    options: list[PrismOptionScore]
+    provider: Literal["sarvam-prism-live", "sarvam-prism-fallback"]
+

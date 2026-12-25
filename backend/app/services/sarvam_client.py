@@ -15,6 +15,8 @@ from app.models.schemas import (
     ExtractedFact,
     FactFieldName,
     LanguageCode,
+    PrismOptionScore,
+    PrismTriageResponse,
     VerificationStatus,
 )
 
@@ -120,7 +122,7 @@ class SarvamService:
                         f"{self.base_url}/v1/chat/completions",
                         headers=self._headers(),
                         json={
-                            "model": "sarvam-m",
+                            "model": "sarvam-105b",
                             "messages": [{"role": "user", "content": prompt}],
                             "temperature": 0.1,
                         },
@@ -295,6 +297,119 @@ class SarvamService:
                 pass
 
         return None, "demo-browser-tts"
+
+    async def evaluate_contradiction_with_prism(
+        self,
+        field_label: str,
+        conflicting_facts: list[ExtractedFact],
+    ) -> PrismTriageResponse:
+        """
+        Use Sarvam Prism (Decisions API /v2/systemone, model sarvam-prism) to score
+        conflicting evidence claims with calibrated probabilities.
+        """
+        choices = [f"{f.source_title}: {f.value:g} {f.unit}" for f in conflicting_facts]
+        question = f"Which value for '{field_label}' is most reliable given the documentary and voice evidence?"
+
+        if self.is_live and conflicting_facts:
+            try:
+                context = "\n".join(
+                    f"- {f.source_title} ({f.source_type.value}, conf={f.confidence}): {f.value:g} {f.unit} | \"{f.translated_excerpt}\""
+                    for f in conflicting_facts
+                )
+                async with httpx.AsyncClient(timeout=20.0) as client:
+                    resp = await client.post(
+                        f"{self.base_url}/v2/systemone",
+                        headers=self._headers(),
+                        json={
+                            "model": "sarvam-prism",
+                            "state": context,
+                            "questions": [
+                                {
+                                    "type": "choice",
+                                    "prompt": question,
+                                    "choices": choices,
+                                }
+                            ],
+                        },
+                    )
+                    resp.raise_for_status()
+                    data = resp.json()
+                    answers = data.get("answers") or data.get("results") or []
+                    if answers and isinstance(answers[0], dict):
+                        probs = answers[0].get("probabilities") or answers[0].get("scores")
+                        if isinstance(probs, dict):
+                            scored: list[PrismOptionScore] = []
+                            for f, ch in zip(conflicting_facts, choices):
+                                p = float(probs.get(ch, 0.0))
+                                scored.append(
+                                    PrismOptionScore(
+                                        label=ch,
+                                        value=f.value,
+                                        probability=round(min(max(p, 0.0), 1.0), 4),
+                                        rationale=f"Evidence type: {f.source_type.value} ({f.audio_timestamp_or_region})",
+                                    )
+                                )
+                            best = max(scored, key=lambda x: x.probability)
+                            return PrismTriageResponse(
+                                question=question,
+                                recommended_value=best.value,
+                                options=scored,
+                                provider="sarvam-prism-live",
+                            )
+            except Exception:
+                pass
+
+        # Deterministic calibrated fallback when offline / demo mode
+        weights = {
+            EvidenceSourceType.ATTENDANCE_REGISTER: 0.68,
+            EvidenceSourceType.SALARY_AGREEMENT: 0.65,
+            EvidenceSourceType.PAYMENT_SCREENSHOT: 0.72,
+            EvidenceSourceType.CONTRACTOR_VOICE: 0.14,
+            EvidenceSourceType.WORKER_VOICE: 0.18,
+        }
+        raw_scores = [
+            weights.get(f.source_type, 0.2) * f.confidence for f in conflicting_facts
+        ]
+        total = sum(raw_scores) or 1.0
+        scored_fallback = [
+            PrismOptionScore(
+                label=ch,
+                value=f.value,
+                probability=round(s / total, 4),
+                rationale=f"Documentary weight for {f.source_type.value} ({f.audio_timestamp_or_region})",
+            )
+            for f, ch, s in zip(conflicting_facts, choices, raw_scores)
+        ]
+        best = max(scored_fallback, key=lambda x: x.probability)
+        return PrismTriageResponse(
+            question=question,
+            recommended_value=best.value,
+            options=scored_fallback,
+            provider="sarvam-prism-fallback",
+        )
+
+    async def parse_document_with_vision(
+        self, file_bytes: bytes, filename: str
+    ) -> str:
+        """
+        Submit a handwritten register or payment screenshot to Sarvam Document AI
+        (/doc-ai/v1/job/parse) powered by Sarvam Vision.
+        """
+        if self.is_live:
+            try:
+                async with httpx.AsyncClient(timeout=30.0) as client:
+                    files = {"file": (filename, file_bytes)}
+                    resp = await client.post(
+                        f"{self.base_url}/doc-ai/v1/job/parse",
+                        headers={"api-subscription-key": self.api_key},
+                        files=files,
+                    )
+                    resp.raise_for_status()
+                    job = resp.json()
+                    return f"Submitted to Sarvam Vision Document AI (job_id={job.get('job_id', 'queued')})"
+            except Exception:
+                pass
+        return f"Demo Sarvam Vision OCR parse for {filename}"
 
 
 sarvam_service = SarvamService()

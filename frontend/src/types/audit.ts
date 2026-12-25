@@ -117,3 +117,18 @@ export interface ReminderResponse {
   message_worker_lang: string;
   message_english: string;
 }
+
+export interface PrismOptionScore {
+  label: string;
+  value: number | string;
+  probability: number;
+  rationale: string;
+}
+
+export interface PrismTriageResponse {
+  model: string;
+  question: string;
+  recommended_value: number | string;
+  options: PrismOptionScore[];
+  provider: "sarvam-prism-live" | "sarvam-prism-fallback";
+}

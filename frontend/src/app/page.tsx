@@ -309,11 +309,41 @@ export default function HomePage() {
 
             {/* Contradiction Detection & Clarification */}
             <ContradictionResolver
+              caseId={auditCase.case_id}
               contradictions={auditCase.contradictions}
               selectedLanguage={selectedLanguage}
               onResolve={handleResolve}
               loading={actionLoading}
             />
+
+            {/* Sarvam AI Stack Strip */}
+            <section className="rounded-2xl border border-indigo-100 bg-white px-5 py-3.5 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="text-xs font-semibold uppercase tracking-wider text-indigo-900">
+                  Powered by 6 Sarvam AI Products
+                </span>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="rounded-md bg-indigo-50 px-2.5 py-1 font-medium text-indigo-800 border border-indigo-100">
+                    Saaras v2 (STT)
+                  </span>
+                  <span className="rounded-md bg-indigo-50 px-2.5 py-1 font-medium text-indigo-800 border border-indigo-100">
+                    Bulbul v2 (TTS)
+                  </span>
+                  <span className="rounded-md bg-indigo-50 px-2.5 py-1 font-medium text-indigo-800 border border-indigo-100">
+                    Mayura / Translate
+                  </span>
+                  <span className="rounded-md bg-indigo-50 px-2.5 py-1 font-medium text-indigo-800 border border-indigo-100">
+                    Sarvam 105B (Reasoning)
+                  </span>
+                  <span className="rounded-md bg-indigo-50 px-2.5 py-1 font-medium text-indigo-800 border border-indigo-100">
+                    Sarvam Prism (Triage)
+                  </span>
+                  <span className="rounded-md bg-indigo-50 px-2.5 py-1 font-medium text-indigo-800 border border-indigo-100">
+                    Document AI (Vision)
+                  </span>
+                </div>
+              </div>
+            </section>
 
             {/* Main 2-column Audit Workspace */}
             <div className="grid gap-6 lg:grid-cols-12 items-start">

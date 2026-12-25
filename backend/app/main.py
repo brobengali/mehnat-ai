@@ -18,6 +18,7 @@ from app.models.schemas import (
     ExplanationRequest,
     ExplanationResponse,
     LanguageCode,
+    PrismTriageResponse,
     ReminderResponse,
     ResolveContradictionRequest,
     SubmitEvidenceRequest,
@@ -228,4 +229,28 @@ async def generate_payment_reminder(case_id: str) -> ReminderResponse:
         message_contractor_lang=kn_msg,
         message_worker_lang=hi_msg,
         message_english=en_msg,
+    )
+
+
+@app.post("/api/cases/{case_id}/prism-triage", response_model=PrismTriageResponse)
+async def prism_triage_contradiction(
+    case_id: str, contradiction_id: str | None = None
+) -> PrismTriageResponse:
+    case = await get_case(case_id)
+    target = next(
+        (
+            c
+            for c in case.contradictions
+            if (contradiction_id is None and not c.resolved)
+            or c.id == contradiction_id
+        ),
+        None,
+    )
+    if target is None:
+        raise HTTPException(
+            status_code=404,
+            detail="No matching contradiction found for Sarvam Prism triage.",
+        )
+    return await sarvam_service.evaluate_contradiction_with_prism(
+        target.field_label, target.conflicting_facts
     )

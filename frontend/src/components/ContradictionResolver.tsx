@@ -1,11 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import type { ContradictionItem, LanguageCode } from "@/types/audit";
-import { AlertTriangle, CheckCircle2 } from "lucide-react";
+import type {
+  ContradictionItem,
+  LanguageCode,
+  PrismTriageResponse,
+} from "@/types/audit";
+import { runPrismTriage } from "@/lib/api";
+import { AlertTriangle, CheckCircle2, Sparkles } from "lucide-react";
 import { LanguageBadge } from "./StatusBadge";
 
 interface Props {
+  caseId: string;
   contradictions: ContradictionItem[];
   selectedLanguage: LanguageCode;
   onResolve: (
@@ -17,12 +23,27 @@ interface Props {
 }
 
 export function ContradictionResolver({
+  caseId,
   contradictions,
   selectedLanguage,
   onResolve,
   loading,
 }: Props) {
   const [customValues, setCustomValues] = useState<Record<string, string>>({});
+  const [prismResults, setPrismResults] = useState<
+    Record<string, PrismTriageResponse>
+  >({});
+  const [prismLoading, setPrismLoading] = useState<string | null>(null);
+
+  async function handleRunPrism(contradictionId: string) {
+    setPrismLoading(contradictionId);
+    try {
+      const res = await runPrismTriage(caseId, contradictionId);
+      setPrismResults((prev) => ({ ...prev, [contradictionId]: res }));
+    } finally {
+      setPrismLoading(null);
+    }
+  }
 
   if (contradictions.length === 0) return null;
 
@@ -74,11 +95,58 @@ export function ContradictionResolver({
                   <h3 className="text-base font-semibold text-amber-950">
                     Contradiction Detected: {c.field_label}
                   </h3>
-                  <span className="rounded-full bg-amber-200/80 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
-                    Clarification Required Before Finalizing
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleRunPrism(c.id)}
+                      disabled={prismLoading === c.id}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-indigo-600 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-60 cursor-pointer transition"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      {prismLoading === c.id
+                        ? "Scoring..."
+                        : "Sarvam Prism Triage"}
+                    </button>
+                    <span className="rounded-full bg-amber-200/80 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+                      Clarification Required Before Finalizing
+                    </span>
+                  </div>
                 </div>
                 <p className="mt-1.5 text-sm text-amber-900">{prompt}</p>
+
+                {prismResults[c.id] && (
+                  <div className="mt-3 rounded-xl border border-indigo-200 bg-white p-3.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                      <span className="font-semibold text-indigo-950 flex items-center gap-1.5">
+                        <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
+                        Sarvam Prism Reliability Probabilities
+                      </span>
+                      <span className="rounded bg-indigo-50 px-2 py-0.5 font-mono text-[11px] text-indigo-700">
+                        {prismResults[c.id].provider}
+                      </span>
+                    </div>
+                    <div className="space-y-1.5">
+                      {prismResults[c.id].options.map((opt) => (
+                        <div key={opt.label} className="space-y-0.5">
+                          <div className="flex items-center justify-between text-slate-700">
+                            <span className="font-medium">{opt.label}</span>
+                            <span className="font-mono font-semibold text-indigo-700">
+                              {Math.round(opt.probability * 100)}%
+                            </span>
+                          </div>
+                          <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                            <div
+                              className="h-full rounded-full bg-indigo-600"
+                              style={{
+                                width: `${Math.round(opt.probability * 100)}%`,
+                              }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 <div className="mt-4 grid gap-3 sm:grid-cols-3">
                   {c.conflicting_facts.map((fact) => (
