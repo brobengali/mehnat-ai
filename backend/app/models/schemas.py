@@ -1,0 +1,175 @@
+from __future__ import annotations
+
+from datetime import datetime
+from decimal import Decimal
+from enum import Enum
+from typing import Literal, Optional
+
+from pydantic import BaseModel, Field
+
+
+class LanguageCode(str, Enum):
+    HINDI = "hi-IN"
+    KANNADA = "kn-IN"
+    ENGLISH = "en-IN"
+
+
+class EvidenceSourceType(str, Enum):
+    CONTRACTOR_VOICE = "contractor_voice"
+    WORKER_VOICE = "worker_voice"
+    ATTENDANCE_REGISTER = "attendance_register"
+    PAYMENT_SCREENSHOT = "payment_screenshot"
+    SALARY_AGREEMENT = "salary_agreement"
+
+
+class VerificationStatus(str, Enum):
+    VERIFIED = "verified"
+    NEEDS_CLARIFICATION = "needs_clarification"
+    CONTRADICTED = "contradicted"
+    REJECTED = "rejected"
+
+
+class FactFieldName(str, Enum):
+    WORKING_DAYS = "working_days"
+    DAILY_WAGE = "daily_wage"
+    OVERTIME_PAYMENT = "overtime_payment"
+    PAYMENT_RECEIVED = "payment_received"
+    CONFIRMED_ADVANCE = "confirmed_advance"
+
+
+class EvidenceItem(BaseModel):
+    """Raw submitted artifact (audio, image, or document) in an audit case."""
+
+    id: str
+    source_type: EvidenceSourceType
+    title: str
+    submitted_by: str
+    language: LanguageCode
+    timestamp_label: str
+    raw_transcript_or_ocr: str
+    english_translation: str
+    media_duration_or_size: str = ""
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class ExtractedFact(BaseModel):
+    """A single structured fact extracted from an evidence item with full provenance."""
+
+    id: str
+    field_name: FactFieldName
+    label: str
+    value: Decimal
+    unit: str = "INR"
+    source_id: str
+    source_title: str
+    source_type: EvidenceSourceType
+    source_language: LanguageCode
+    original_excerpt: str
+    translated_excerpt: str
+    audio_timestamp_or_region: str
+    confidence: float = Field(ge=0.0, le=1.0)
+    verification_status: VerificationStatus = VerificationStatus.NEEDS_CLARIFICATION
+
+
+class ContradictionItem(BaseModel):
+    """A detected disagreement across multiple evidence sources for the same field."""
+
+    id: str
+    field_name: FactFieldName
+    field_label: str
+    description: str
+    conflicting_facts: list[ExtractedFact]
+    severity: Literal["high", "medium", "low"] = "high"
+    resolved: bool = False
+    resolved_value: Optional[Decimal] = None
+    resolution_note: Optional[str] = None
+    clarification_prompt_hi: str
+    clarification_prompt_kn: str
+    clarification_prompt_en: str
+
+
+class LedgerLineItem(BaseModel):
+    """A single row in the reconstructed wage ledger, linked to its supporting facts."""
+
+    particular: str
+    field_key: str
+    amount_or_value: Decimal
+    formatted_value: str
+    is_currency: bool = True
+    verification_status: VerificationStatus
+    supporting_fact_ids: list[str] = Field(default_factory=list)
+    formula_note: str = ""
+
+
+class WageLedger(BaseModel):
+    """Deterministic Python-computed financial summary."""
+
+    working_days: Decimal
+    daily_wage_inr: Decimal
+    regular_earnings_inr: Decimal
+    overtime_payment_inr: Decimal
+    total_expected_inr: Decimal
+    payment_received_inr: Decimal
+    confirmed_advance_inr: Decimal
+    outstanding_amount_inr: Decimal
+    status: Literal["finalized", "pending_clarification"]
+    unresolved_contradictions_count: int = 0
+    line_items: list[LedgerLineItem] = Field(default_factory=list)
+
+
+class AuditCase(BaseModel):
+    """Complete employment wage audit case."""
+
+    case_id: str
+    worker_name: str
+    worker_origin: str
+    work_location: str
+    worker_language: LanguageCode = LanguageCode.HINDI
+    contractor_name: str
+    contractor_language: LanguageCode = LanguageCode.KANNADA
+    period_label: str
+    evidence_items: list[EvidenceItem] = Field(default_factory=list)
+    facts: list[ExtractedFact] = Field(default_factory=list)
+    contradictions: list[ContradictionItem] = Field(default_factory=list)
+    ledger: WageLedger
+    explanation_text_hi: str = ""
+    explanation_text_kn: str = ""
+    explanation_text_en: str = ""
+    sarvam_mode: Literal["live", "demo"] = "demo"
+
+
+class ResolveContradictionRequest(BaseModel):
+    contradiction_id: str
+    confirmed_value: Decimal
+    resolution_note: str = "Confirmed by worker during clarification"
+
+
+class SubmitEvidenceRequest(BaseModel):
+    source_type: EvidenceSourceType
+    title: str
+    submitted_by: str
+    language: LanguageCode
+    timestamp_label: str = "Just now"
+    raw_text: str
+    audio_timestamp_or_region: str = "00:00 - 00:15"
+
+
+class ExplanationRequest(BaseModel):
+    language: LanguageCode = LanguageCode.HINDI
+
+
+class ExplanationResponse(BaseModel):
+    language: LanguageCode
+    text: str
+    audio_base64: Optional[str] = None
+    audio_mime_type: str = "audio/wav"
+    tts_provider: Literal["sarvam-bulbul", "demo-browser-tts"] = "demo-browser-tts"
+
+
+class ReminderResponse(BaseModel):
+    contractor_name: str
+    contractor_language: LanguageCode
+    outstanding_amount_inr: Decimal
+    message_contractor_lang: str
+    message_worker_lang: str
+    message_english: str
