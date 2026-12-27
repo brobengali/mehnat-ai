@@ -1,5 +1,5 @@
 import type { LanguageCode, VerificationStatus } from "@/types/audit";
-import { AlertTriangle, CheckCircle2, Clock, XCircle } from "lucide-react";
+import { AlertCircle, CheckCircle2, Clock, MinusCircle } from "lucide-react";
 
 export function VerificationBadge({ status }: { status: VerificationStatus }) {
   const styles: Record<
@@ -8,58 +8,46 @@ export function VerificationBadge({ status }: { status: VerificationStatus }) {
   > = {
     verified: {
       label: "Verified",
-      cls: "bg-emerald-50 text-emerald-700 border-emerald-200",
+      cls: "bg-[#047857]/10 text-[#047857] border-[#047857]/20",
       Icon: CheckCircle2,
     },
     contradicted: {
-      label: "Contradiction",
-      cls: "bg-amber-50 text-amber-800 border-amber-300",
-      Icon: AlertTriangle,
+      label: "Needs review",
+      cls: "bg-[#B45309]/10 text-[#B45309] border-[#B45309]/20",
+      Icon: AlertCircle,
     },
     needs_clarification: {
-      label: "Needs Clarification",
-      cls: "bg-sky-50 text-sky-700 border-sky-200",
+      label: "Provisional",
+      cls: "bg-[#1D4ED8]/10 text-[#1D4ED8] border-[#1D4ED8]/20",
       Icon: Clock,
     },
     rejected: {
       label: "Superseded",
-      cls: "bg-slate-100 text-slate-500 border-slate-200",
-      Icon: XCircle,
+      cls: "bg-slate-100 text-[#475467] border-[#E2E8F0]",
+      Icon: MinusCircle,
     },
   };
 
   const { label, cls, Icon } = styles[status];
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${cls}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${cls}`}
     >
-      <Icon className="h-3.5 w-3.5" />
-      {label}
+      <Icon className="h-3.5 w-3.5 shrink-0" />
+      <span>{label}</span>
     </span>
   );
 }
 
 export function LanguageBadge({ language }: { language: LanguageCode }) {
-  const map: Record<LanguageCode, { label: string; cls: string }> = {
-    "hi-IN": {
-      label: "हिन्दी • Hindi",
-      cls: "bg-orange-50 text-orange-700 border-orange-200",
-    },
-    "kn-IN": {
-      label: "ಕನ್ನಡ • Kannada",
-      cls: "bg-purple-50 text-purple-700 border-purple-200",
-    },
-    "en-IN": {
-      label: "English",
-      cls: "bg-indigo-50 text-indigo-700 border-indigo-200",
-    },
+  const map: Record<LanguageCode, string> = {
+    "hi-IN": "Hindi",
+    "kn-IN": "Kannada",
+    "en-IN": "English",
   };
-  const { label, cls } = map[language] || map["en-IN"];
   return (
-    <span
-      className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium ${cls}`}
-    >
-      {label}
+    <span className="inline-flex items-center rounded-md border border-[#E2E8F0] bg-[#F5F7FB] px-2 py-0.5 text-xs font-medium text-[#475467]">
+      {map[language] || "English"}
     </span>
   );
 }

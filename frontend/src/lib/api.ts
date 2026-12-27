@@ -91,3 +91,19 @@ export function runPrismTriage(
     { method: "POST" }
   );
 }
+
+export async function submitAudioEvidence(
+  caseId: string,
+  formData: FormData
+): Promise<AuditCase> {
+  const res = await fetch(`${API_BASE}/api/cases/${caseId}/evidence/audio`, {
+    method: "POST",
+    body: formData,
+    cache: "no-store",
+  });
+  if (!res.ok) {
+    const msg = await res.text();
+    throw new Error(msg || `Audio upload failed with status ${res.status}`);
+  }
+  return res.json() as Promise<AuditCase>;
+}

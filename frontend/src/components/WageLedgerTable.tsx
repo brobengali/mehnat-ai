@@ -1,14 +1,16 @@
 "use client";
 
 import type { ExtractedFact, LedgerLineItem } from "@/types/audit";
-import { FileSearch } from "lucide-react";
+import type { UIStrings } from "@/lib/i18n";
+import { ChevronRight, X } from "lucide-react";
 import { LanguageBadge, VerificationBadge } from "./StatusBadge";
 
 interface Props {
   lineItems: LedgerLineItem[];
   facts: ExtractedFact[];
   selectedFieldKey: string | null;
-  onSelectLineItem: (item: LedgerLineItem) => void;
+  onSelectLineItem: (item: LedgerLineItem | null) => void;
+  copy: UIStrings;
 }
 
 export function WageLedgerTable({
@@ -16,6 +18,7 @@ export function WageLedgerTable({
   facts,
   selectedFieldKey,
   onSelectLineItem,
+  copy,
 }: Props) {
   const selectedItem = lineItems.find((i) => i.field_key === selectedFieldKey);
   const supportingFacts = selectedItem
@@ -23,140 +26,217 @@ export function WageLedgerTable({
     : [];
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-      <div className="border-b border-slate-200 px-5 py-4 flex items-center justify-between">
-        <div>
-          <h2 className="text-base font-semibold text-slate-900">
-            Reconstructed Wage Ledger
+    <>
+      <section
+        id="ledger"
+        className="rounded-2xl border border-[#E2E8F0] bg-white shadow-xs overflow-hidden"
+      >
+        <div className="border-b border-[#E2E8F0] px-5 py-4 sm:px-6">
+          <h2 className="text-base font-bold text-[#101828]">
+            {copy.ledger.heading}
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Deterministic Python calculations. Click any row to inspect supporting evidence lineage.
+          <p className="text-xs text-[#475467] mt-0.5">
+            {copy.ledger.subheading}
           </p>
         </div>
-        <span className="rounded-md bg-slate-100 px-2.5 py-1 text-xs font-mono text-slate-600">
-          Decimal(ROUND_HALF_UP)
-        </span>
-      </div>
 
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500 border-b border-slate-200">
-            <tr>
-              <th className="px-5 py-3 font-semibold">Particular</th>
-              <th className="px-5 py-3 font-semibold">Extracted Details</th>
-              <th className="px-5 py-3 font-semibold">Status</th>
-              <th className="px-5 py-3 font-semibold text-right">Evidence</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100">
-            {lineItems.map((item) => {
-              const isSelected = item.field_key === selectedFieldKey;
-              const isHighlightRow =
-                item.field_key === "total_expected" ||
-                item.field_key === "outstanding_amount";
-              return (
-                <tr
-                  key={item.field_key}
-                  onClick={() => onSelectLineItem(item)}
-                  className={`cursor-pointer transition ${
-                    isSelected
-                      ? "bg-indigo-50/70"
-                      : isHighlightRow
-                        ? "bg-slate-50/60 hover:bg-slate-100/70"
-                        : "hover:bg-slate-50"
-                  }`}
-                >
-                  <td className="px-5 py-3.5">
-                    <div
-                      className={
-                        isHighlightRow
-                          ? "font-semibold text-slate-900"
-                          : "font-medium text-slate-800"
-                      }
-                    >
-                      {item.particular}
-                    </div>
-                    <div className="text-xs text-slate-400">
+        {/* Desktop Table */}
+        <div className="hidden md:block">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-[#F5F7FB] text-xs font-semibold uppercase tracking-wide text-[#475467] border-b border-[#E2E8F0]">
+              <tr>
+                <th className="px-6 py-3">{copy.ledger.cols.particulars}</th>
+                <th className="px-4 py-3">{copy.ledger.cols.calculation}</th>
+                <th className="px-4 py-3 text-right">{copy.ledger.cols.amount}</th>
+                <th className="px-4 py-3">{copy.ledger.cols.verification}</th>
+                <th className="px-6 py-3 text-right">{copy.ledger.cols.evidence}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E2E8F0]">
+              {lineItems.map((item) => {
+                const isSelected = item.field_key === selectedFieldKey;
+                const isTotal =
+                  item.field_key === "total_expected" ||
+                  item.field_key === "outstanding_amount";
+                const isOutstanding = item.field_key === "outstanding_amount";
+
+                return (
+                  <tr
+                    key={item.field_key}
+                    onClick={() => onSelectLineItem(item)}
+                    className={`cursor-pointer transition-colors duration-150 ${
+                      isSelected
+                        ? "bg-[#1D4ED8]/[0.05]"
+                        : isTotal
+                          ? "bg-[#F5F7FB]/70 hover:bg-[#F5F7FB]"
+                          : "hover:bg-[#F5F7FB]/60"
+                    }`}
+                  >
+                    <td className="px-6 py-3.5">
+                      <span
+                        className={
+                          isTotal
+                            ? "font-bold text-[#101828]"
+                            : "font-medium text-[#101828]"
+                        }
+                      >
+                        {item.particular}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3.5 text-xs text-[#475467]">
                       {item.formula_note}
-                    </div>
-                  </td>
-                  <td
-                    className={`px-5 py-3.5 font-mono ${
-                      item.field_key === "outstanding_amount"
-                        ? "text-base font-bold text-rose-700"
-                        : isHighlightRow
-                          ? "font-bold text-slate-900"
-                          : "font-semibold text-slate-800"
+                    </td>
+                    <td
+                      className={`px-4 py-3.5 text-right tabular-nums ${
+                        isOutstanding
+                          ? "text-base font-bold text-[#B91C1C]"
+                          : isTotal
+                            ? "font-bold text-[#101828]"
+                            : "font-semibold text-[#101828]"
+                      }`}
+                    >
+                      {item.formatted_value}
+                    </td>
+                    <td className="px-4 py-3.5">
+                      <VerificationBadge status={item.verification_status} />
+                    </td>
+                    <td className="px-6 py-3.5 text-right">
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#1D4ED8]">
+                        {item.supporting_fact_ids.length}
+                        <ChevronRight className="h-3.5 w-3.5" />
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Mobile Stacked Records */}
+        <div className="divide-y divide-[#E2E8F0] md:hidden">
+          {lineItems.map((item) => {
+            const isOutstanding = item.field_key === "outstanding_amount";
+            return (
+              <button
+                key={item.field_key}
+                type="button"
+                onClick={() => onSelectLineItem(item)}
+                className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left hover:bg-[#F5F7FB] transition-colors cursor-pointer"
+              >
+                <div className="min-w-0 space-y-1">
+                  <p className="text-sm font-semibold text-[#101828] truncate">
+                    {item.particular}
+                  </p>
+                  <p className="text-xs text-[#475467] truncate">
+                    {item.formula_note}
+                  </p>
+                  <div className="pt-0.5">
+                    <VerificationBadge status={item.verification_status} />
+                  </div>
+                </div>
+                <div className="shrink-0 text-right space-y-1">
+                  <p
+                    className={`text-base font-bold tabular-nums ${
+                      isOutstanding ? "text-[#B91C1C]" : "text-[#101828]"
                     }`}
                   >
                     {item.formatted_value}
-                  </td>
-                  <td className="px-5 py-3.5">
-                    <VerificationBadge status={item.verification_status} />
-                  </td>
-                  <td className="px-5 py-3.5 text-right">
-                    <span className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600">
-                      <FileSearch className="h-3.5 w-3.5" />
-                      {item.supporting_fact_ids.length} source
-                      {item.supporting_fact_ids.length === 1 ? "" : "s"}
-                    </span>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-
-      {selectedItem && (
-        <div className="border-t border-indigo-100 bg-indigo-50/40 p-5">
-          <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-indigo-950">
-              Evidence Lineage: {selectedItem.particular} (
-              {selectedItem.formatted_value})
-            </h3>
-            <span className="text-xs text-indigo-700">
-              {supportingFacts.length} linked fact(s)
-            </span>
-          </div>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            {supportingFacts.map((fact) => (
-              <div
-                key={fact.id}
-                className="rounded-xl border border-indigo-100 bg-white p-3.5 text-xs shadow-2xs"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold text-slate-800">
-                    {fact.source_title}
-                  </span>
-                  <LanguageBadge language={fact.source_language} />
-                </div>
-                <div className="mt-2 flex items-center justify-between text-slate-600">
-                  <span>
-                    Extracted:{" "}
-                    <strong className="text-slate-900">
-                      {fact.value} {fact.unit}
-                    </strong>
-                  </span>
-                  <span>Confidence: {Math.round(fact.confidence * 100)}%</span>
-                </div>
-                <p className="mt-2 rounded bg-slate-50 p-2 text-slate-700 italic">
-                  &ldquo;{fact.original_excerpt}&rdquo;
-                </p>
-                {fact.source_language !== "en-IN" && (
-                  <p className="mt-1 text-slate-500">
-                    English: &ldquo;{fact.translated_excerpt}&rdquo;
                   </p>
-                )}
-                <div className="mt-2 flex items-center justify-between text-[11px] text-slate-400">
-                  <span>Region: {fact.audio_timestamp_or_region}</span>
-                  <VerificationBadge status={fact.verification_status} />
+                  <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#1D4ED8]">
+                    {item.supporting_fact_ids.length} {copy.ledger.viewSources}
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </span>
                 </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Supporting Records Slide-Over Drawer */}
+      {selectedItem && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="evidence-drawer-title"
+          className="fixed inset-0 z-50 flex justify-end bg-[#0F2454]/35 backdrop-blur-[1px]"
+          onClick={() => onSelectLineItem(null)}
+        >
+          <div
+            className="flex h-full w-full max-w-md flex-col bg-white shadow-2xl border-l border-[#E2E8F0]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#E2E8F0] px-5 py-4">
+              <div>
+                <h3
+                  id="evidence-drawer-title"
+                  className="text-base font-bold text-[#101828]"
+                >
+                  {selectedItem.particular}
+                </h3>
+                <p className="text-xs text-[#475467]">
+                  {copy.ledger.drawerTitle} •{" "}
+                  <strong className="text-[#101828] tabular-nums">
+                    {selectedItem.formatted_value}
+                  </strong>
+                </p>
               </div>
-            ))}
+              <button
+                type="button"
+                onClick={() => onSelectLineItem(null)}
+                aria-label={copy.ledger.close}
+                className="min-h-[44px] min-w-[44px] rounded-xl flex items-center justify-center text-[#475467] hover:bg-[#F5F7FB] cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-3">
+              {supportingFacts.map((fact) => (
+                <div
+                  key={fact.id}
+                  className="rounded-xl border border-[#E2E8F0] bg-[#F5F7FB] p-4 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-[#101828]">
+                      {fact.source_title}
+                    </span>
+                    <LanguageBadge language={fact.source_language} />
+                  </div>
+
+                  <div className="flex items-center justify-between text-xs text-[#475467]">
+                    <span>
+                      Value:{" "}
+                      <strong className="text-[#101828] tabular-nums">
+                        {fact.value} {fact.unit}
+                      </strong>
+                    </span>
+                    <span className="tabular-nums">
+                      {Math.round(fact.confidence * 100)}% confidence
+                    </span>
+                  </div>
+
+                  <p className="rounded-lg border border-[#E2E8F0] bg-white p-2.5 text-xs text-[#101828]">
+                    &ldquo;{fact.original_excerpt}&rdquo;
+                  </p>
+
+                  {fact.source_language !== "en-IN" && (
+                    <p className="text-xs text-[#475467]">
+                      English: &ldquo;{fact.translated_excerpt}&rdquo;
+                    </p>
+                  )}
+
+                  <div className="flex items-center justify-between pt-1 text-[11px] text-[#475467]">
+                    <span>{fact.audio_timestamp_or_region}</span>
+                    <VerificationBadge status={fact.verification_status} />
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 }

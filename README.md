@@ -59,9 +59,13 @@ flowchart TD
     I --> J[Bulbul Multilingual Voice Explanation]
 ```
 
-## Tech Stack
+## Tech Stack & UI/UX
 
 - **Frontend**: Next.js 15, TypeScript, Tailwind CSS (`frontend/`)
+  - **Mobile-first Fintech Design**: Inspired by Linear, Stripe, and Razorpay with `#1D4ED8` primary, `#0F2454` navy, `#F5F7FB` background, tabular numerals (`tabular-nums`), and `Inter` + `Noto Sans Devanagari` + `Noto Sans Kannada` typography.
+  - **4-Step Worker Journey**: Progress stepper (`01. Collect evidence` -> `02. Resolve discrepancies` -> `03. Verify wage calculation` -> `04. Explain & request payment`), sticky top navigation, and mobile bottom navigation bar.
+  - **Interactive Contradiction Resolution**: Selectable source cards with confidence scores, live recalculated balance preview before confirmation, custom day validation, and Sarvam Prism AI-assisted probability comparison.
+  - **Evidence & Wage Statement**: Filterable evidence library (`All`, `Voice notes`, `Attendance`, `Payments`, `Agreements`), text + audio recording/upload modal, responsive Wage Statement with supporting records slide-over drawer, voice-first summary playback, and editable WhatsApp payment reminder preview.
 - **Backend**: FastAPI, Python 3.12, Pydantic v2 (`backend/`)
 - **AI**: Sarvam AI APIs (`Saaras`, `Bulbul`, `Mayura`, `Sarvam 105B`, `Sarvam Prism`, `Document AI`)
 - **Deployment**: Vercel Services (`vercel.json` routing `/api/*` and `/health` to FastAPI and `/*` to Next.js)
