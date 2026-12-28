@@ -1,4 +1,5 @@
 import type { LanguageCode } from "@/types/audit";
+import { UI_COPY_EXTRA } from "./i18n_extra";
 
 export interface UIStrings {
   brandTagline: string;
@@ -487,5 +488,5 @@ export const UI_COPY: Partial<Record<LanguageCode, UIStrings>> & {
 };
 
 export function getUICopy(language: LanguageCode): UIStrings {
-  return UI_COPY[language] ?? UI_COPY["en-IN"];
+  return UI_COPY[language] ?? UI_COPY_EXTRA[language] ?? UI_COPY["en-IN"];
 }

@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type {
-  AuditCase,
-  LanguageCode,
-  ReminderResponse,
+import {
+  LANGUAGE_OPTIONS,
+  type AuditCase,
+  type LanguageCode,
+  type ReminderResponse,
 } from "@/types/audit";
 import type { UIStrings } from "@/lib/i18n";
 import { fetchExplanation, fetchReminder } from "@/lib/api";
@@ -57,12 +58,53 @@ export function SpokenExplanationCard({
     setReminderError(null);
   }, [auditCase.case_id, auditCase.ledger.outstanding_amount_inr, auditCase.ledger.status]);
 
-  const explanationText =
+  const baseText =
     selectedLanguage === "hi-IN"
       ? auditCase.explanation_text_hi
       : selectedLanguage === "kn-IN"
         ? auditCase.explanation_text_kn
         : auditCase.explanation_text_en;
+
+  const [syncedText, setSyncedText] = useState<string>(baseText);
+
+  useEffect(() => {
+    stopAudio();
+    if (
+      selectedLanguage === "hi-IN" ||
+      selectedLanguage === "kn-IN" ||
+      selectedLanguage === "en-IN"
+    ) {
+      setSyncedText(baseText);
+      return;
+    }
+
+    let cancelled = false;
+    setSyncedText(baseText);
+    fetchExplanation(auditCase.case_id, selectedLanguage)
+      .then((resp) => {
+        if (!cancelled && resp?.text) {
+          setSyncedText(resp.text);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setSyncedText(baseText);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    selectedLanguage,
+    auditCase.case_id,
+    auditCase.ledger.outstanding_amount_inr,
+    auditCase.ledger.status,
+    baseText,
+  ]);
+
+  const explanationText = syncedText;
+  const selectedLangMeta = LANGUAGE_OPTIONS.find(
+    (opt) => opt.code === selectedLanguage
+  );
 
   function stopAudio() {
     if (audioRef.current) {
@@ -179,11 +221,9 @@ export function SpokenExplanationCard({
               {copy.voice.heading}
             </h2>
             <p className="text-xs text-[#475467] mt-0.5">
-              {selectedLanguage === "hi-IN"
-                ? "हिन्दी (Hindi)"
-                : selectedLanguage === "kn-IN"
-                  ? "ಕನ್ನಡ (Kannada)"
-                  : "English"}
+              {selectedLangMeta
+                ? `${selectedLangMeta.nativeLabel} (${selectedLangMeta.label})`
+                : "English"}
             </p>
           </div>
 
