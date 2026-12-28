@@ -34,6 +34,16 @@ Consider a construction worker from Bihar working in Bengaluru. His contractor c
 - **Contradiction Detection & Clarification**: Flags disagreements across sources (e.g., Contractor claims 22 days, Attendance register shows 26 days, Worker claims 28 days) and blocks ledger finalization until confirmed.
 - **Evidence-Based Provenance**: Every extracted fact links back to its original source, audio timestamp or document region, confidence score, and verification status.
 - **Deterministic Financial Calculation**: AI handles extraction and translation; Python (`Decimal` with `ROUND_HALF_UP`) performs all financial arithmetic deterministically.
+- **Synchronized 22-Language Experience**: Switching the language in the navbar atomically updates the native-script UI, applies the matching Indic Google Font, stops any active audio, and syncs the spoken wage explanation via `/api/cases/{id}/explain`.
+
+## Multilingual Support (22 Scheduled Indian Languages + English)
+
+Mehnat AI supports **all 22 scheduled Indian languages** plus English with native-script UI (`frontend/src/lib/i18n.ts` & `i18n_extra.ts`), dedicated Indic typography (`Noto Sans` families), and backend `LanguageCode` validation (`backend/app/models/schemas.py`):
+
+| Tier | Languages | Capabilities |
+| --- | --- | --- |
+| **Voice + Full UI + Translation (10 Indian + English)** | Hindi (`hi-IN`), Kannada (`kn-IN`), Bengali (`bn-IN`), Tamil (`ta-IN`), Telugu (`te-IN`), Marathi (`mr-IN`), Gujarati (`gu-IN`), Malayalam (`ml-IN`), Punjabi (`pa-IN`), Odia (`od-IN`), English (`en-IN`) | Native **Sarvam Bulbul v3** TTS, **Mayura** translation, **Sarvam 105B** extraction, native-script UI & Indic fonts |
+| **Full UI + Translation (12 Additional Scheduled)** | Assamese (`as-IN`), Urdu (`ur-IN`), Sanskrit (`sa-IN`), Kashmiri (`ks-IN`), Konkani (`kok-IN`), Maithili (`mai-IN`), Manipuri (`mni-IN`), Nepali (`ne-IN`), Bodo (`brx-IN`), Dogri (`doi-IN`), Santali (`sat-IN`), Sindhi (`sd-IN`) | **Mayura** translation, **Sarvam 105B** extraction, native-script UI, Indic fonts & browser TTS fallback |
 
 ## Sarvam AI Stack (6 Products Integrated)
 
@@ -41,7 +51,7 @@ Consider a construction worker from Bihar working in Bengaluru. His contractor c
 | --- | --- | --- |
 | **Saaras** | `saaras:v2` (`/speech-to-text-translate`) | Multilingual speech recognition & translation for Kannada/Hindi voice notes |
 | **Bulbul** | `bulbul:v3` (`/text-to-speech`) | Natural spoken wage explanations across 10 Indian languages (Hindi, Kannada, Bengali, Tamil, Telugu, Marathi, Gujarati, Malayalam, Punjabi, Odia) + English |
-| **Mayura / Sarvam Translate** | `/translate` | Cross-language translation between Kannada, Hindi, and English |
+| **Mayura / Sarvam Translate** | `/translate` | Cross-language translation across all 22 scheduled Indian languages and English |
 | **Sarvam 105B** | `sarvam-105b` (`/v1/chat/completions`) | Multilingual structured fact extraction and reasoning |
 | **Sarvam Prism** | `sarvam-prism` (`/v2/systemone`) | Decisions API for contradiction triage with calibrated reliability probabilities |
 | **Document AI (Sarvam Vision)** | `/doc-ai/v1/job/parse` | Parsing handwritten attendance registers and UPI payment screenshots |
@@ -65,7 +75,7 @@ flowchart TD
 ## Tech Stack & UI/UX
 
 - **Frontend**: Next.js 15, TypeScript, Tailwind CSS (`frontend/`)
-  - **Mobile-first Fintech Design**: Inspired by Linear, Stripe, and Razorpay with `#1D4ED8` primary, `#0F2454` navy, `#F5F7FB` background, tabular numerals (`tabular-nums`), and `Inter` + `Noto Sans Devanagari` + `Noto Sans Kannada` typography.
+  - **Mobile-first Fintech Design**: Inspired by Linear, Stripe, and Razorpay with `#1D4ED8` primary, `#0F2454` navy, `#F5F7FB` background, tabular numerals (`tabular-nums`), and `Inter` + full Indic `Noto Sans` typography (`Devanagari`, `Kannada`, `Bengali`, `Tamil`, `Telugu`, `Gujarati`, `Malayalam`, `Gurmukhi`, `Oriya`, `Arabic`, `Ol Chiki`).
   - **4-Step Worker Journey**: Progress stepper (`01. Collect evidence` -> `02. Resolve discrepancies` -> `03. Verify wage calculation` -> `04. Explain & request payment`), sticky top navigation, and mobile bottom navigation bar.
   - **Interactive Contradiction Resolution**: Selectable source cards with confidence scores, live recalculated balance preview before confirmation, custom day validation, and Sarvam Prism AI-assisted probability comparison.
   - **Evidence & Wage Statement**: Filterable evidence library (`All`, `Voice notes`, `Attendance`, `Payments`, `Agreements`), text + audio recording/upload modal, responsive Wage Statement with supporting records slide-over drawer, voice-first summary playback, and editable WhatsApp payment reminder preview.
