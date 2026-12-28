@@ -2,7 +2,10 @@
 
 **Tagline:** *Every hour worked deserves to be counted.*
 
-A multilingual AI wage auditor for India's informal workforce.
+A multilingual AI wage auditor for India's informal workforce, supporting **10 Sarvam Bulbul v3 TTS Indian languages** (plus English) and **22 scheduled Indian languages** via Mayura & Sarvam 105B.
+
+- **Demo Video:** [`mehnat-ai-promo.mp4`](./mehnat-ai-promo.mp4)
+- **Live App:** https://mehnat-ai-nu.vercel.app
 
 ## The Problem
 
@@ -37,7 +40,7 @@ Consider a construction worker from Bihar working in Bengaluru. His contractor c
 | Sarvam Product | Model / Endpoint | Role in Mehnat AI |
 | --- | --- | --- |
 | **Saaras** | `saaras:v2` (`/speech-to-text-translate`) | Multilingual speech recognition & translation for Kannada/Hindi voice notes |
-| **Bulbul** | `bulbul:v2` (`/text-to-speech`) | Natural spoken wage explanations in Hindi, Kannada, and English |
+| **Bulbul** | `bulbul:v3` (`/text-to-speech`) | Natural spoken wage explanations across 10 Indian languages (Hindi, Kannada, Bengali, Tamil, Telugu, Marathi, Gujarati, Malayalam, Punjabi, Odia) + English |
 | **Mayura / Sarvam Translate** | `/translate` | Cross-language translation between Kannada, Hindi, and English |
 | **Sarvam 105B** | `sarvam-105b` (`/v1/chat/completions`) | Multilingual structured fact extraction and reasoning |
 | **Sarvam Prism** | `sarvam-prism` (`/v2/systemone`) | Decisions API for contradiction triage with calibrated reliability probabilities |

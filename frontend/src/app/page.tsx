@@ -14,7 +14,7 @@ import {
   submitAudioEvidence,
   submitTextEvidence,
 } from "@/lib/api";
-import { UI_COPY } from "@/lib/i18n";
+import { getUICopy } from "@/lib/i18n";
 import { Navbar } from "@/components/Navbar";
 import { WorkerOverview } from "@/components/WorkerOverview";
 import { FinancialOverview } from "@/components/FinancialOverview";
@@ -57,7 +57,7 @@ export default function HomePage() {
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
-  const copy = UI_COPY[selectedLanguage];
+  const copy = getUICopy(selectedLanguage);
 
   const showToast = useCallback((type: "success" | "error", message: string) => {
     setToast({ type, message });

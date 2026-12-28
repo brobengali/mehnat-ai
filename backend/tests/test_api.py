@@ -78,3 +78,17 @@ def test_submit_additional_upi_evidence():
     updated = resp.json()
     # 18,000 + 1,500 = 19,500 received
     assert float(updated["ledger"]["payment_received_inr"]) == 19500.0
+
+
+def test_multilingual_explain_endpoints():
+    client.post("/api/cases/demo/reset")
+    for lang in ("ta-IN", "bn-IN", "mr-IN", "as-IN"):
+        resp = client.post(
+            "/api/cases/case-bengaluru-nov-2026/explain",
+            json={"language": lang},
+        )
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["language"] == lang
+        assert data["text"]
+

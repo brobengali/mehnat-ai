@@ -69,6 +69,33 @@ class SarvamService:
 
         return f"[Translated from {source_language.value}] {text}"
 
+    async def translate_from_english(self, text: str, target_language: LanguageCode) -> str:
+        """Translate English text into any supported Indian language via Sarvam Translate."""
+        if target_language == LanguageCode.ENGLISH:
+            return text
+
+        if self.is_live:
+            try:
+                async with httpx.AsyncClient(timeout=20.0) as client:
+                    resp = await client.post(
+                        f"{self.base_url}/translate",
+                        headers=self._headers(),
+                        json={
+                            "input": text,
+                            "source_language_code": "en-IN",
+                            "target_language_code": target_language.value,
+                            "mode": "formal",
+                        },
+                    )
+                    resp.raise_for_status()
+                    data = resp.json()
+                    if "translated_text" in data:
+                        return data["translated_text"]
+            except Exception:
+                pass
+
+        return text
+
     async def transcribe_audio(
         self, file_bytes: bytes, filename: str, language: LanguageCode
     ) -> tuple[str, str]:
@@ -266,26 +293,35 @@ class SarvamService:
         self, text: str, language: LanguageCode
     ) -> tuple[Optional[str], str]:
         """
-        Generate spoken audio via Sarvam Bulbul v2 (`bulbul:v2`).
+        Generate spoken audio via Sarvam Bulbul v3 (`bulbul:v3`) across all 10
+        supported Indian languages + English.
         Returns (base64_wav_or_none, provider_name).
         """
-        if self.is_live:
-            speaker_map = {
-                LanguageCode.HINDI: "meera",
-                LanguageCode.KANNADA: "maitreyi",
-                LanguageCode.ENGLISH: "meera",
-            }
+        bulbul_v3_languages = {
+            LanguageCode.HINDI,
+            LanguageCode.KANNADA,
+            LanguageCode.ENGLISH,
+            LanguageCode.BENGALI,
+            LanguageCode.TAMIL,
+            LanguageCode.TELUGU,
+            LanguageCode.MARATHI,
+            LanguageCode.GUJARATI,
+            LanguageCode.MALAYALAM,
+            LanguageCode.PUNJABI,
+            LanguageCode.ODIA,
+        }
+        if self.is_live and language in bulbul_v3_languages:
+            speaker = "priya" if language == LanguageCode.HINDI else "shubh"
             try:
                 async with httpx.AsyncClient(timeout=25.0) as client:
                     resp = await client.post(
                         f"{self.base_url}/text-to-speech",
                         headers=self._headers(),
                         json={
-                            "inputs": [text],
+                            "text": text,
                             "target_language_code": language.value,
-                            "speaker": speaker_map.get(language, "meera"),
-                            "model": "bulbul:v2",
-                            "enable_preprocessing": True,
+                            "speaker": speaker,
+                            "model": "bulbul:v3",
                         },
                     )
                     resp.raise_for_status()

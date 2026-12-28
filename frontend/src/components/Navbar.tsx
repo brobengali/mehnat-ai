@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { LanguageCode } from "@/types/audit";
+import { LANGUAGE_OPTIONS, type LanguageCode } from "@/types/audit";
 import type { UIStrings } from "@/lib/i18n";
 import {
   FileText,
@@ -143,9 +143,11 @@ export function Navbar({
                 }
                 className="min-h-[38px] bg-transparent text-xs font-semibold text-[#101828] focus:outline-none cursor-pointer"
               >
-                <option value="hi-IN">हिन्दी</option>
-                <option value="kn-IN">ಕನ್ನಡ</option>
-                <option value="en-IN">English</option>
+                {LANGUAGE_OPTIONS.map((opt) => (
+                  <option key={opt.code} value={opt.code}>
+                    {opt.nativeLabel}
+                  </option>
+                ))}
               </select>
             </div>
 

@@ -118,7 +118,9 @@ export interface UIStrings {
   };
 }
 
-export const UI_COPY: Record<LanguageCode, UIStrings> = {
+export const UI_COPY: Partial<Record<LanguageCode, UIStrings>> & {
+  "en-IN": UIStrings;
+} = {
   "en-IN": {
     brandTagline: "Every hour worked deserves to be counted.",
     nav: {
@@ -483,3 +485,7 @@ export const UI_COPY: Record<LanguageCode, UIStrings> = {
     },
   },
 };
+
+export function getUICopy(language: LanguageCode): UIStrings {
+  return UI_COPY[language] ?? UI_COPY["en-IN"];
+}

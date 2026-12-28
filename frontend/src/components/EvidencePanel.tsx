@@ -1,11 +1,12 @@
 "use client";
 
 import { useRef, useState } from "react";
-import type {
-  EvidenceItem,
-  EvidenceSourceType,
-  ExtractedFact,
-  LanguageCode,
+import {
+  LANGUAGE_OPTIONS,
+  type EvidenceItem,
+  type EvidenceSourceType,
+  type ExtractedFact,
+  type LanguageCode,
 } from "@/types/audit";
 import type { UIStrings } from "@/lib/i18n";
 import { LanguageBadge, VerificationBadge } from "./StatusBadge";
@@ -418,9 +419,11 @@ export function EvidencePanel({
                     onChange={(e) => setLanguage(e.target.value as LanguageCode)}
                     className="min-h-[44px] w-full rounded-xl border border-[#E2E8F0] bg-white px-3 text-xs font-medium text-[#101828]"
                   >
-                    <option value="en-IN">English</option>
-                    <option value="hi-IN">Hindi (हिन्दी)</option>
-                    <option value="kn-IN">Kannada (ಕನ್ನಡ)</option>
+                    {LANGUAGE_OPTIONS.map((opt) => (
+                      <option key={opt.code} value={opt.code}>
+                        {opt.label} ({opt.nativeLabel})
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>

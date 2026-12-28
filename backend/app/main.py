@@ -186,7 +186,11 @@ async def explain_case(case_id: str, payload: ExplanationRequest) -> Explanation
         LanguageCode.KANNADA: case.explanation_text_kn,
         LanguageCode.ENGLISH: case.explanation_text_en,
     }
-    text = text_map.get(payload.language, case.explanation_text_hi)
+    text = text_map.get(payload.language)
+    if text is None:
+        text = await sarvam_service.translate_from_english(
+            case.explanation_text_en, payload.language
+        )
     audio_b64, provider = await sarvam_service.synthesize_speech(text, payload.language)
     return ExplanationResponse(
         language=payload.language,

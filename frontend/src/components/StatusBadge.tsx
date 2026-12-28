@@ -1,4 +1,8 @@
-import type { LanguageCode, VerificationStatus } from "@/types/audit";
+import {
+  LANGUAGE_OPTIONS,
+  type LanguageCode,
+  type VerificationStatus,
+} from "@/types/audit";
 import { AlertCircle, CheckCircle2, Clock, MinusCircle } from "lucide-react";
 
 export function VerificationBadge({ status }: { status: VerificationStatus }) {
@@ -40,14 +44,10 @@ export function VerificationBadge({ status }: { status: VerificationStatus }) {
 }
 
 export function LanguageBadge({ language }: { language: LanguageCode }) {
-  const map: Record<LanguageCode, string> = {
-    "hi-IN": "Hindi",
-    "kn-IN": "Kannada",
-    "en-IN": "English",
-  };
+  const match = LANGUAGE_OPTIONS.find((opt) => opt.code === language);
   return (
     <span className="inline-flex items-center rounded-md border border-[#E2E8F0] bg-[#F5F7FB] px-2 py-0.5 text-xs font-medium text-[#475467]">
-      {map[language] || "English"}
+      {match?.label ?? "English"}
     </span>
   );
 }
