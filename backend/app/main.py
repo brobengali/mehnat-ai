@@ -7,6 +7,7 @@ from typing import Literal, Optional
 
 from fastapi import FastAPI, File, Form, Header, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.engine.calculator import (
@@ -19,6 +20,7 @@ from app.models.schemas import (
     AuditCase,
     CaseSummary,
     CreateCaseRequest,
+    DocumentJobStatusResponse,
     EvidenceItem,
     EvidenceSourceType,
     ExplanationRequest,
@@ -36,7 +38,7 @@ from app.services.demo_data import build_demo_case
 from app.services.localization.capabilities import LANGUAGE_CAPABILITIES
 from app.services.sarvam.telemetry import telemetry
 from app.services.sarvam_client import SarvamProviderError, sarvam_service
-from app.services.storage import case_store, max_days_for_period
+from app.services.storage import case_store, document_job_store, max_days_for_period
 
 app = FastAPI(
     title=settings.app_name,
@@ -430,6 +432,107 @@ async def submit_evidence(
     return _recompute_case(case, session_id=eff_session)
 
 
+async def _apply_document_job_result(job: dict) -> dict:
+    """Idempotently fetch Document AI results and apply them once to the target case."""
+    if job.get("applied_to_case"):
+        return job
+
+    case = _resolve_case(job["case_id"], job.get("session_id"))
+    lang = LanguageCode(job["language"])
+    norm, raw_ocr, english_ocr, req_review = await sarvam_service.get_document_job_results(
+        job["sarvam_job_id"], lang, case_id=case.case_id
+    )
+    manual_note = job.get("manual_note") or ""
+    combined_raw = f"{raw_ocr}\n{manual_note}".strip() if manual_note.strip() else raw_ocr
+    combined_en = f"{english_ocr}\n{manual_note}".strip() if manual_note.strip() else english_ocr
+    tx_ref = _extract_tx_ref(combined_raw)
+
+    evidence = EvidenceItem(
+        id=f"ev-{uuid.uuid4().hex[:8]}",
+        source_type=EvidenceSourceType(job["source_type"]),
+        title=job["title"],
+        submitted_by=job["submitted_by"],
+        language=lang,
+        timestamp_label="Uploaded Document",
+        raw_transcript_or_ocr=combined_raw,
+        english_translation=combined_en,
+        media_duration_or_size=f"{job.get('size_kb', 1)} KB",
+        file_name=job["filename"],
+        file_mime=job["mime_type"],
+        transaction_ref=tx_ref,
+    )
+    extracted = await sarvam_service.extract_facts_from_evidence(evidence, job["filename"])
+    _check_duplicate_payment(case, extracted, combined_raw)
+    case.evidence_items.append(evidence)
+    case.facts.extend(extracted)
+    _recompute_case(case, session_id=job.get("session_id"))
+
+    job["normalized_document"] = norm
+    job["applied_to_case"] = True
+    job["requires_review"] = req_review
+    job["stage"] = "ready_for_review"
+    return document_job_store.save(job["job_id"], job)
+
+
+@app.get("/api/document-jobs/{job_id}", response_model=DocumentJobStatusResponse)
+async def get_document_job(
+    job_id: str,
+    case_id: Optional[str] = Query(default=None),
+) -> DocumentJobStatusResponse:
+    job = document_job_store.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail=f"Document job '{job_id}' not found.")
+    if case_id and job["case_id"] != case_id:
+        raise HTTPException(status_code=403, detail="Not authorized to access this document job.")
+
+    status = job["status"]
+    if status in ("pending", "processing") and job.get("sarvam_job_id"):
+        status, _retry = await sarvam_service.get_document_job_status(job["sarvam_job_id"])
+        job["status"] = status
+        if status == "processing":
+            job["stage"] = "reading_document"
+        elif status in ("completed", "partially_completed"):
+            job["stage"] = "identifying_wages"
+            try:
+                job = await _apply_document_job_result(job)
+            except HTTPException as exc:
+                job["status"] = "failed"
+                job["stage"] = "failed"
+                job["error_detail"] = exc.detail
+                document_job_store.save(job_id, job)
+        elif status in ("failed", "rejected"):
+            job["stage"] = "failed"
+            job["error_detail"] = f"Document AI job {status}."
+        document_job_store.save(job_id, job)
+
+    updated_case = (
+        _resolve_case(job["case_id"], job.get("session_id"))
+        if job.get("applied_to_case")
+        else None
+    )
+    return DocumentJobStatusResponse(
+        job_id=job["job_id"],
+        sarvam_job_id=job.get("sarvam_job_id"),
+        case_id=job["case_id"],
+        filename=job["filename"],
+        status=job["status"],
+        stage=job["stage"],
+        provider=job.get("provider", "sarvam-document-ai"),
+        requires_review=job.get("requires_review", True),
+        error_detail=job.get("error_detail"),
+        normalized_document=job.get("normalized_document"),
+        updated_case=updated_case,
+    )
+
+
+@app.get("/api/document-jobs/{job_id}/result", response_model=DocumentJobStatusResponse)
+async def get_document_job_result(
+    job_id: str,
+    case_id: Optional[str] = Query(default=None),
+) -> DocumentJobStatusResponse:
+    return await get_document_job(job_id=job_id, case_id=case_id)
+
+
 @app.post("/api/cases/{case_id}/evidence/audio", response_model=AuditCase)
 async def submit_audio_evidence(
     case_id: str,
@@ -485,7 +588,108 @@ async def submit_audio_evidence(
     return _recompute_case(case, session_id=eff_session)
 
 
-@app.post("/api/cases/{case_id}/evidence/document", response_model=AuditCase)
+async def _apply_document_job_result(job: dict) -> dict:
+    """Idempotently fetch Document AI results and apply them once to the target case."""
+    if job.get("applied_to_case"):
+        return job
+
+    case = _resolve_case(job["case_id"], job.get("session_id"))
+    lang = LanguageCode(job["language"])
+    norm, raw_ocr, english_ocr, req_review = await sarvam_service.get_document_job_results(
+        job["sarvam_job_id"], lang, case_id=case.case_id
+    )
+    manual_note = job.get("manual_note") or ""
+    combined_raw = f"{raw_ocr}\n{manual_note}".strip() if manual_note.strip() else raw_ocr
+    combined_en = f"{english_ocr}\n{manual_note}".strip() if manual_note.strip() else english_ocr
+    tx_ref = _extract_tx_ref(combined_raw)
+
+    evidence = EvidenceItem(
+        id=f"ev-{uuid.uuid4().hex[:8]}",
+        source_type=EvidenceSourceType(job["source_type"]),
+        title=job["title"],
+        submitted_by=job["submitted_by"],
+        language=lang,
+        timestamp_label="Uploaded Document",
+        raw_transcript_or_ocr=combined_raw,
+        english_translation=combined_en,
+        media_duration_or_size=f"{job.get('size_kb', 1)} KB",
+        file_name=job["filename"],
+        file_mime=job["mime_type"],
+        transaction_ref=tx_ref,
+    )
+    extracted = await sarvam_service.extract_facts_from_evidence(evidence, job["filename"])
+    _check_duplicate_payment(case, extracted, combined_raw)
+    case.evidence_items.append(evidence)
+    case.facts.extend(extracted)
+    _recompute_case(case, session_id=job.get("session_id"))
+
+    job["normalized_document"] = norm
+    job["applied_to_case"] = True
+    job["requires_review"] = req_review
+    job["stage"] = "ready_for_review"
+    return document_job_store.save(job["job_id"], job)
+
+
+@app.get("/api/document-jobs/{job_id}", response_model=DocumentJobStatusResponse)
+async def get_document_job(
+    job_id: str,
+    case_id: Optional[str] = Query(default=None),
+) -> DocumentJobStatusResponse:
+    job = document_job_store.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail=f"Document job '{job_id}' not found.")
+    if case_id and job["case_id"] != case_id:
+        raise HTTPException(status_code=403, detail="Not authorized to access this document job.")
+
+    status = job["status"]
+    if status in ("pending", "processing") and job.get("sarvam_job_id"):
+        status, _retry = await sarvam_service.get_document_job_status(job["sarvam_job_id"])
+        job["status"] = status
+        if status == "processing":
+            job["stage"] = "reading_document"
+        elif status in ("completed", "partially_completed"):
+            job["stage"] = "identifying_wages"
+            try:
+                job = await _apply_document_job_result(job)
+            except HTTPException as exc:
+                job["status"] = "failed"
+                job["stage"] = "failed"
+                job["error_detail"] = exc.detail
+                document_job_store.save(job_id, job)
+        elif status in ("failed", "rejected"):
+            job["stage"] = "failed"
+            job["error_detail"] = f"Document AI job {status}."
+        document_job_store.save(job_id, job)
+
+    updated_case = (
+        _resolve_case(job["case_id"], job.get("session_id"))
+        if job.get("applied_to_case")
+        else None
+    )
+    return DocumentJobStatusResponse(
+        job_id=job["job_id"],
+        sarvam_job_id=job.get("sarvam_job_id"),
+        case_id=job["case_id"],
+        filename=job["filename"],
+        status=job["status"],
+        stage=job["stage"],
+        provider=job.get("provider", "sarvam-document-ai"),
+        requires_review=job.get("requires_review", True),
+        error_detail=job.get("error_detail"),
+        normalized_document=job.get("normalized_document"),
+        updated_case=updated_case,
+    )
+
+
+@app.get("/api/document-jobs/{job_id}/result", response_model=DocumentJobStatusResponse)
+async def get_document_job_result(
+    job_id: str,
+    case_id: Optional[str] = Query(default=None),
+) -> DocumentJobStatusResponse:
+    return await get_document_job(job_id=job_id, case_id=case_id)
+
+
+@app.post("/api/cases/{case_id}/evidence/document")
 async def submit_document_evidence(
     case_id: str,
     file: UploadFile = File(...),
@@ -494,9 +698,10 @@ async def submit_document_evidence(
     submitted_by: str = Form("Worker"),
     language: LanguageCode = Form(LanguageCode.ENGLISH),
     manual_note: str = Form(""),
+    async_mode: bool = Query(default=False),
     session_id: Optional[str] = Query(default=None),
     x_demo_session: Optional[str] = Header(default=None),
-) -> AuditCase:
+):
     eff_session = session_id or x_demo_session
     case = _resolve_case(case_id, eff_session)
 
@@ -514,6 +719,51 @@ async def submit_document_evidence(
         raise HTTPException(status_code=400, detail="Uploaded file is empty.")
     if len(doc_bytes) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="Document exceeds 10 MB size limit.")
+
+    if async_mode and sarvam_service.is_live:
+        sarvam_job_id, init_status = await sarvam_service.submit_document_job(
+            doc_bytes,
+            file.filename or "document",
+            mime or "application/octet-stream",
+            language,
+            case_id=case.case_id,
+        )
+        app_job_id = f"docjob-{uuid.uuid4().hex[:10]}"
+        job_record = {
+            "job_id": app_job_id,
+            "sarvam_job_id": sarvam_job_id,
+            "case_id": case.case_id,
+            "session_id": eff_session,
+            "filename": file.filename or "document",
+            "mime_type": mime or "application/octet-stream",
+            "size_kb": max(1, len(doc_bytes) // 1024),
+            "source_type": source_type.value,
+            "title": title,
+            "submitted_by": submitted_by,
+            "language": language.value,
+            "manual_note": manual_note,
+            "status": init_status,
+            "stage": "reading_document",
+            "provider": "sarvam-document-ai",
+            "requires_review": True,
+            "applied_to_case": False,
+            "normalized_document": None,
+            "error_detail": None,
+        }
+        document_job_store.save(app_job_id, job_record)
+        return JSONResponse(
+            status_code=202,
+            content=DocumentJobStatusResponse(
+                job_id=app_job_id,
+                sarvam_job_id=sarvam_job_id,
+                case_id=case.case_id,
+                filename=job_record["filename"],
+                status=init_status if init_status in ("pending", "processing") else "pending",
+                stage="reading_document",
+                provider="sarvam-document-ai",
+                requires_review=True,
+            ).model_dump(mode="json"),
+        )
 
     try:
         raw_ocr, english_ocr, _needs_manual = await sarvam_service.parse_document(
@@ -554,6 +804,107 @@ async def submit_document_evidence(
     case.evidence_items.append(evidence)
     case.facts.extend(extracted)
     return _recompute_case(case, session_id=eff_session)
+
+
+async def _apply_document_job_result(job: dict) -> dict:
+    """Idempotently fetch Document AI results and apply them once to the target case."""
+    if job.get("applied_to_case"):
+        return job
+
+    case = _resolve_case(job["case_id"], job.get("session_id"))
+    lang = LanguageCode(job["language"])
+    norm, raw_ocr, english_ocr, req_review = await sarvam_service.get_document_job_results(
+        job["sarvam_job_id"], lang, case_id=case.case_id
+    )
+    manual_note = job.get("manual_note") or ""
+    combined_raw = f"{raw_ocr}\n{manual_note}".strip() if manual_note.strip() else raw_ocr
+    combined_en = f"{english_ocr}\n{manual_note}".strip() if manual_note.strip() else english_ocr
+    tx_ref = _extract_tx_ref(combined_raw)
+
+    evidence = EvidenceItem(
+        id=f"ev-{uuid.uuid4().hex[:8]}",
+        source_type=EvidenceSourceType(job["source_type"]),
+        title=job["title"],
+        submitted_by=job["submitted_by"],
+        language=lang,
+        timestamp_label="Uploaded Document",
+        raw_transcript_or_ocr=combined_raw,
+        english_translation=combined_en,
+        media_duration_or_size=f"{job.get('size_kb', 1)} KB",
+        file_name=job["filename"],
+        file_mime=job["mime_type"],
+        transaction_ref=tx_ref,
+    )
+    extracted = await sarvam_service.extract_facts_from_evidence(evidence, job["filename"])
+    _check_duplicate_payment(case, extracted, combined_raw)
+    case.evidence_items.append(evidence)
+    case.facts.extend(extracted)
+    _recompute_case(case, session_id=job.get("session_id"))
+
+    job["normalized_document"] = norm
+    job["applied_to_case"] = True
+    job["requires_review"] = req_review
+    job["stage"] = "ready_for_review"
+    return document_job_store.save(job["job_id"], job)
+
+
+@app.get("/api/document-jobs/{job_id}", response_model=DocumentJobStatusResponse)
+async def get_document_job(
+    job_id: str,
+    case_id: Optional[str] = Query(default=None),
+) -> DocumentJobStatusResponse:
+    job = document_job_store.get(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail=f"Document job '{job_id}' not found.")
+    if case_id and job["case_id"] != case_id:
+        raise HTTPException(status_code=403, detail="Not authorized to access this document job.")
+
+    status = job["status"]
+    if status in ("pending", "processing") and job.get("sarvam_job_id"):
+        status, _retry = await sarvam_service.get_document_job_status(job["sarvam_job_id"])
+        job["status"] = status
+        if status == "processing":
+            job["stage"] = "reading_document"
+        elif status in ("completed", "partially_completed"):
+            job["stage"] = "identifying_wages"
+            try:
+                job = await _apply_document_job_result(job)
+            except HTTPException as exc:
+                job["status"] = "failed"
+                job["stage"] = "failed"
+                job["error_detail"] = exc.detail
+                document_job_store.save(job_id, job)
+        elif status in ("failed", "rejected"):
+            job["stage"] = "failed"
+            job["error_detail"] = f"Document AI job {status}."
+        document_job_store.save(job_id, job)
+
+    updated_case = (
+        _resolve_case(job["case_id"], job.get("session_id"))
+        if job.get("applied_to_case")
+        else None
+    )
+    return DocumentJobStatusResponse(
+        job_id=job["job_id"],
+        sarvam_job_id=job.get("sarvam_job_id"),
+        case_id=job["case_id"],
+        filename=job["filename"],
+        status=job["status"],
+        stage=job["stage"],
+        provider=job.get("provider", "sarvam-document-ai"),
+        requires_review=job.get("requires_review", True),
+        error_detail=job.get("error_detail"),
+        normalized_document=job.get("normalized_document"),
+        updated_case=updated_case,
+    )
+
+
+@app.get("/api/document-jobs/{job_id}/result", response_model=DocumentJobStatusResponse)
+async def get_document_job_result(
+    job_id: str,
+    case_id: Optional[str] = Query(default=None),
+) -> DocumentJobStatusResponse:
+    return await get_document_job(job_id=job_id, case_id=case_id)
 
 
 @app.delete("/api/cases/{case_id}/evidence/{evidence_id}", response_model=AuditCase)
@@ -757,15 +1108,43 @@ async def onboarding_voice_extract(
         raise HTTPException(status_code=400, detail="Please speak or enter text to extract details.")
 
     extracted = await sarvam_service.extract_onboarding_from_text(transcript, language)
-    required_for_calc = ["worker_name", "period_label", "daily_wage", "working_days"]
-    missing = [
-        k for k in required_for_calc
-        if extracted.get(k if k != "period_label" else "month") is None
+    required_calc_fields = [
+        k for k in ("working_days", "daily_wage") if extracted.get(k) is None
     ]
+    unknown_financial_fields = [
+        k
+        for k in ("overtime_payment", "advance_received", "payment_received")
+        if extracted.get(k) is None
+    ]
+    optional_identity_fields = [
+        k for k in ("worker_name", "month") if extracted.get(k) is None
+    ]
+    clarification_prompts = []
+    if "advance_received" in unknown_financial_fields:
+        clarification_prompts.append(
+            {
+                "field": "advance_received",
+                "question": "Did you receive any advance payment?",
+                "options": ["yes_enter_amount", "no_none", "not_sure"],
+            }
+        )
+    if "overtime_payment" in unknown_financial_fields:
+        clarification_prompts.append(
+            {
+                "field": "overtime_payment",
+                "question": "Did you work overtime or receive any additional payment?",
+                "options": ["yes_enter_amount", "no_none", "not_sure"],
+            }
+        )
+
     return {
         "transcript": transcript,
         "extracted": extracted,
-        "missing_fields": missing,
+        "missing_fields": required_calc_fields + unknown_financial_fields,
+        "required_calculation_fields": required_calc_fields,
+        "unknown_financial_fields": unknown_financial_fields,
+        "optional_identity_fields": optional_identity_fields,
+        "clarification_prompts": clarification_prompts,
         "telephony_configured": False,
     }
 

@@ -112,3 +112,48 @@ class CaseStore:
 
 
 case_store = CaseStore()
+
+
+class DocumentJobStore:
+    """File-backed store for async Document AI jobs across serverless cold starts."""
+
+    def __init__(self) -> None:
+        self._path = _resolve_store_path().with_name("document_jobs.json")
+        self._jobs: Dict[str, dict] = {}
+        self._loaded = False
+
+    def _ensure_loaded(self) -> None:
+        if self._loaded:
+            return
+        self._loaded = True
+        if not self._path.exists():
+            return
+        try:
+            raw = json.loads(self._path.read_text(encoding="utf-8"))
+            if isinstance(raw, dict):
+                self._jobs = raw
+        except Exception:
+            self._jobs = {}
+
+    def _persist(self) -> None:
+        try:
+            self._path.write_text(
+                json.dumps(self._jobs, ensure_ascii=False, indent=2),
+                encoding="utf-8",
+            )
+        except OSError:
+            pass
+
+    def get(self, job_id: str) -> dict | None:
+        self._ensure_loaded()
+        return self._jobs.get(job_id)
+
+    def save(self, job_id: str, data: dict) -> dict:
+        self._ensure_loaded()
+        self._jobs[job_id] = data
+        self._persist()
+        return data
+
+
+document_job_store = DocumentJobStore()
+

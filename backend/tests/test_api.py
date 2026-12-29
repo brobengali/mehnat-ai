@@ -266,3 +266,42 @@ def test_failed_upi_payment_not_counted():
     assert float(resp.json()["ledger"]["payment_received_inr"]) == 0.0
     client.delete(f"/api/cases/{cid}")
 
+
+def test_negative_financial_inputs_rejected_and_voice_clarification():
+    bad = client.post(
+        "/api/cases",
+        json={
+            "worker_name": "Negative Test",
+            "period_label": "December 2026",
+            "daily_wage": 850,
+            "working_days": 28,
+            "overtime_payment": -100,
+        },
+    )
+    assert bad.status_code == 422
+
+    bad_adv = client.post(
+        "/api/cases",
+        json={
+            "worker_name": "Negative Adv",
+            "period_label": "December 2026",
+            "daily_wage": 850,
+            "working_days": 28,
+            "confirmed_advance": -100,
+        },
+    )
+    assert bad_adv.status_code == 422
+
+    ob = client.post(
+        "/api/onboarding/voice-extract",
+        data={
+            "text": "I worked 26 days in November. My daily wage was 850 rupees. I received 18000 rupees.",
+            "language": "en-IN",
+        },
+    )
+    assert ob.status_code == 200
+    body = ob.json()
+    assert "overtime_payment" in body["unknown_financial_fields"]
+    assert "advance_received" in body["unknown_financial_fields"]
+    assert len(body["clarification_prompts"]) == 2
+

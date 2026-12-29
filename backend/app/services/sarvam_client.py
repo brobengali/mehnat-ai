@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 import json
+import logging
+import math
+import random
 import re
 import time
 import uuid
@@ -376,7 +380,7 @@ class SarvamService:
             out["advance_received"] = float(m_adv.group(1).replace(",", ""))
         return out
 
-    async def parse_document(
+    async def submit_document_job(
         self,
         file_bytes: bytes,
         filename: str,
@@ -384,45 +388,28 @@ class SarvamService:
         language: LanguageCode,
         *,
         case_id: str = "global",
-        is_demo: bool = False,
-    ) -> tuple[str, str, bool]:
-        """
-        Parse an uploaded attendance register, UPI screenshot, wage agreement, or salary receipt
-        using Sarvam Document AI (`POST /doc-ai/v1/job/parse`).
-        Returns (raw_ocr_text, english_translation, requires_manual_review).
-        """
+    ) -> tuple[str, str]:
+        """Step 1: Submit a document to POST /doc-ai/v1/job/parse. Returns (sarvam_job_id, status)."""
         if not self.is_live:
-            if is_demo:
-                notice = f"[Demo Document AI sample for '{filename}' ({mime_type})]"
-                return notice, notice, True
             raise SarvamProviderError(
-                "Document OCR requires a configured SARVAM_API_KEY. Please enter the amount or days in the note field."
+                "Document AI requires a configured SARVAM_API_KEY. Please enter the amount or days manually."
             )
-
-        t0 = time.perf_counter()
         doc_lang = map_provider_code(language.value, "document_ai")
+        t0 = time.perf_counter()
         try:
-            async with httpx.AsyncClient(timeout=35.0) as client:
+            async with httpx.AsyncClient(timeout=30.0) as client:
                 resp = await client.post(
                     f"{self.base_url}/doc-ai/v1/job/parse",
                     headers={"api-subscription-key": self.api_key},
                     files={"file": (filename, file_bytes, mime_type)},
-                    data={"language": doc_lang},
+                    data={"language": doc_lang, "output_format": "json"},
                 )
                 resp.raise_for_status()
                 data = resp.json()
-                extracted_text = (
-                    data.get("text")
-                    or data.get("content")
-                    or data.get("markdown")
-                    or ""
-                ).strip()
-                if not extracted_text:
-                    raise SarvamProviderError("Document AI returned no readable text.")
-
-                english = await self.translate_to_english(
-                    extracted_text, language, case_id=case_id, allow_fallback=True
-                )
+                job_id = data.get("job_id")
+                status = (data.get("status") or "pending").lower()
+                if not job_id:
+                    raise SarvamProviderError("Document AI did not return a job_id.")
                 telemetry.record(
                     case_id,
                     ProviderCallRecord(
@@ -434,7 +421,7 @@ class SarvamService:
                         status="live_ok",
                     ),
                 )
-                return extracted_text, english, False
+                return str(job_id), status
         except SarvamProviderError:
             raise
         except Exception as exc:
@@ -447,10 +434,147 @@ class SarvamService:
                     language=doc_lang,
                     latency_ms=int((time.perf_counter() - t0) * 1000),
                     status="live_error",
-                    detail=str(exc),
+                    detail=type(exc).__name__,
                 ),
             )
-            raise SarvamProviderError(f"Document processing failed: {exc}") from exc
+            raise SarvamProviderError(f"Document AI submission failed: {exc}") from exc
+
+    async def get_document_job_status(self, sarvam_job_id: str) -> tuple[str, int | None]:
+        """Step 2: Poll GET /doc-ai/v1/job/{job_id}/status. Returns (status, retry_after_sec)."""
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.get(
+                f"{self.base_url}/doc-ai/v1/job/{sarvam_job_id}/status",
+                headers={"api-subscription-key": self.api_key},
+            )
+            if resp.status_code == 429:
+                ra = resp.headers.get("Retry-After")
+                return "processing", int(ra) if ra and ra.isdigit() else 2
+            resp.raise_for_status()
+            data = resp.json()
+            return (data.get("status") or "processing").lower(), None
+
+    async def get_document_job_results(
+        self,
+        sarvam_job_id: str,
+        language: LanguageCode,
+        *,
+        case_id: str = "global",
+    ) -> tuple[dict[str, Any], str, str, bool]:
+        """
+        Step 3 & 4: Fetch GET /doc-ai/v1/job/{job_id}/results and normalize pages/blocks.
+        Returns (normalized_document, raw_text, english_text, requires_review).
+        """
+        t0 = time.perf_counter()
+        async with httpx.AsyncClient(timeout=25.0) as client:
+            resp = await client.get(
+                f"{self.base_url}/doc-ai/v1/job/{sarvam_job_id}/results",
+                headers={"api-subscription-key": self.api_key},
+            )
+            resp.raise_for_status()
+            data = resp.json()
+
+        norm_pages: list[dict[str, Any]] = []
+        all_lines: list[str] = []
+        partial = False
+
+        for doc in data.get("documents") or []:
+            if doc.get("partial"):
+                partial = True
+            for page in doc.get("pages") or []:
+                blocks = sorted(
+                    page.get("blocks") or [],
+                    key=lambda b: b.get("reading_order", 0),
+                )
+                norm_blocks = []
+                for b in blocks:
+                    b_text = (b.get("text") or "").strip()
+                    if b_text:
+                        all_lines.append(b_text)
+                    norm_blocks.append(
+                        {
+                            "text": b_text,
+                            "bounding_box": b.get("bbox_norm") or b.get("coordinates"),
+                            "confidence": b.get("confidence"),
+                        }
+                    )
+                norm_pages.append(
+                    {
+                        "page_number": page.get("page_num", len(norm_pages) + 1),
+                        "blocks": norm_blocks,
+                    }
+                )
+
+        raw_text = "\n".join(all_lines).strip()
+        if not raw_text:
+            raise SarvamProviderError("Document AI completed but found no readable text.")
+
+        english = await self.translate_to_english(
+            raw_text, language, case_id=case_id, allow_fallback=True
+        )
+        normalized = {
+            "document_id": sarvam_job_id,
+            "provider": "sarvam-document-ai",
+            "status": (data.get("status") or "completed").lower(),
+            "language": language.value,
+            "pages": norm_pages,
+            "requires_review": True,
+            "partial": partial,
+        }
+        telemetry.record(
+            case_id,
+            ProviderCallRecord(
+                product="Document AI",
+                model="sarvam-vision",
+                endpoint="/doc-ai/v1/job/results",
+                language=language.value,
+                latency_ms=int((time.perf_counter() - t0) * 1000),
+                status="live_ok",
+            ),
+        )
+        return normalized, raw_text, english, True
+
+    async def parse_document(
+        self,
+        file_bytes: bytes,
+        filename: str,
+        mime_type: str,
+        language: LanguageCode,
+        *,
+        case_id: str = "global",
+        is_demo: bool = False,
+    ) -> tuple[str, str, bool]:
+        """
+        Bounded async Document AI workflow (submit -> exponential backoff poll -> results).
+        Returns (raw_ocr_text, english_translation, requires_manual_review).
+        """
+        if not self.is_live:
+            if is_demo:
+                notice = f"[Demo Document AI sample for '{filename}' ({mime_type})]"
+                return notice, notice, True
+            raise SarvamProviderError(
+                "Document OCR requires a configured SARVAM_API_KEY. Please enter the amount or days in the note field."
+            )
+
+        sarvam_job_id, status = await self.submit_document_job(
+            file_bytes, filename, mime_type, language, case_id=case_id
+        )
+
+        delay = 0.8
+        for _ in range(10):
+            if status in ("completed", "partially_completed"):
+                _norm, raw_text, english, req_review = await self.get_document_job_results(
+                    sarvam_job_id, language, case_id=case_id
+                )
+                return raw_text, english, req_review
+            if status in ("failed", "rejected"):
+                raise SarvamProviderError(f"Document AI job {status}.")
+            await asyncio.sleep(delay + random.uniform(0.05, 0.25))
+            status, retry_after = await self.get_document_job_status(sarvam_job_id)
+            delay = min(3.0, float(retry_after) if retry_after else delay * 1.4)
+
+        raise SarvamProviderError(
+            f"Document AI job '{sarvam_job_id}' is still processing. Please check status shortly."
+        )
 
     async def extract_facts_from_evidence(
         self,
@@ -466,7 +590,20 @@ class SarvamService:
 
         # Guard against failed / pending / refunded / outgoing UPI payments
         if evidence.source_type == EvidenceSourceType.PAYMENT_SCREENSHOT:
-            if any(flag in combined_text for flag in ("failed", "pending", "refunded", "debited to contractor", "sent by worker")):
+            if any(
+                flag in combined_text
+                for flag in (
+                    "status: failed",
+                    "status: pending",
+                    "status: refunded",
+                    "failed",
+                    "pending",
+                    "refunded",
+                    "direction: sent",
+                    "debited to contractor",
+                    "sent by worker",
+                )
+            ):
                 return []
 
         if self.is_live:
@@ -543,15 +680,38 @@ class SarvamService:
                 )
             )
 
-        days_match = re.search(r"(\d+(?:\.\d+)?)\s*(?:days?|din|ದಿನ|दिन)", text, re.IGNORECASE)
+        days_match = re.search(
+            r"(?:days\s*present[:\s]*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:days?|din|ದಿನ|दिन))",
+            text,
+            re.IGNORECASE,
+        )
         if days_match:
-            _add(FactFieldName.WORKING_DAYS, "Working days", Decimal(days_match.group(1)), "days", 0.88)
+            d_val = days_match.group(1) or days_match.group(2)
+            _add(FactFieldName.WORKING_DAYS, "Working days", Decimal(d_val), "days", 0.88)
 
-        upi_match = re.search(r"(?:₹|rs\.?|inr|paid|received)\s*([\d,]+(?:\.\d{1,2})?)", text, re.IGNORECASE)
+        wage_match = re.search(
+            r"(?:daily\s*wage|rate|mazdoori)[:\s]*(?:₹|rs\.?|inr)?\s*([\d,]+(?:\.\d{1,2})?)",
+            text,
+            re.IGNORECASE,
+        )
+        if wage_match:
+            _add(
+                FactFieldName.DAILY_WAGE,
+                "Agreed daily wage",
+                Decimal(wage_match.group(1).replace(",", "")),
+                "INR",
+                0.88,
+            )
+
+        upi_match = re.search(
+            r"(?:amount|₹|rs\.?|inr|paid|received)[:\s]*(?:₹|rs\.?|inr)?\s*([\d,]+(?:\.\d{1,2})?)",
+            text,
+            re.IGNORECASE,
+        )
         if upi_match and evidence.source_type == EvidenceSourceType.PAYMENT_SCREENSHOT:
             amount = Decimal(upi_match.group(1).replace(",", ""))
             _add(FactFieldName.PAYMENT_RECEIVED, "Payment received", amount, "INR", 0.94)
-        elif evidence.source_type in (EvidenceSourceType.WORKER_VOICE, EvidenceSourceType.CONTRACTOR_VOICE):
+        elif evidence.source_type in (EvidenceSourceType.WORKER_VOICE, EvidenceSourceType.CONTRACTOR_VOICE) and not wage_match:
             indic_val = parse_indic_number_phrase(text)
             if indic_val and "daily" in text.lower():
                 _add(FactFieldName.DAILY_WAGE, "Agreed daily wage", indic_val, "INR", 0.85)
@@ -623,59 +783,47 @@ class SarvamService:
     ) -> PrismTriageResponse:
         """
         Use Sarvam Prism (Decisions API POST /v2/systemone, model `sarvam-prism`)
-        for bounded signal-clarity classification. Never auto-decides disputed wages.
+        with the documented dict-keyed `questions` + `criteria` schema.
+        Never auto-decides disputed wages and never suppresses provider diagnostics.
         """
         question = f"Which evidence source has the clearest extraction signal for {field_label}?"
-        choice_labels = [
-            f"{f.source_title} ({f.value:g} {f.unit})" for f in conflicting_facts
-        ]
+        criteria = {
+            f"opt_{idx}": f"{f.source_title} ({f.value:g} {f.unit})"
+            for idx, f in enumerate(conflicting_facts)
+        }
+        fallback_reason: str | None = None
 
-        if self.is_live and len(choice_labels) >= 2:
+        if not self.is_live:
+            fallback_reason = "api_key_not_configured"
+        elif len(criteria) < 2:
+            fallback_reason = "insufficient_options"
+        else:
             t0 = time.perf_counter()
             context = "\n".join(
-                f"- {f.source_title} [{f.source_type.value}, {f.source_language.value}]: "
+                f"- opt_{idx} ({f.source_title}, {f.source_type.value}, {f.source_language.value}): "
                 f"value={f.value:g} {f.unit}, excerpt='{f.translated_excerpt}'"
-                for f in conflicting_facts
+                for idx, f in enumerate(conflicting_facts)
             )
             try:
-                data = await self._post_json_with_retry(
-                    "/v2/systemone",
-                    {
-                        "model": "sarvam-prism",
-                        "state": context,
-                        "questions": [
-                            {
-                                "id": "contradiction_triage",
-                                "type": "choice",
-                                "question": question,
-                                "choices": choice_labels,
-                            }
-                        ],
-                    },
-                    timeout=20.0,
-                )
-                probs = (
-                    data.get("results", [{}])[0].get("probabilities")
-                    or data.get("probabilities")
-                )
-                if isinstance(probs, dict) and probs:
-                    scored: list[PrismOptionScore] = []
-                    best_val = conflicting_facts[0].value
-                    best_prob = -1.0
-                    for idx, f in enumerate(conflicting_facts):
-                        lbl = choice_labels[idx]
-                        p = float(probs.get(lbl, f.confidence))
-                        if p > best_prob:
-                            best_prob = p
-                            best_val = f.value
-                        scored.append(
-                            PrismOptionScore(
-                                label=lbl,
-                                value=f.value,
-                                probability=round(p, 3),
-                                rationale=f"Sarvam Prism signal clarity ({f.source_type.value.replace('_', ' ')})",
-                            )
-                        )
+                async with httpx.AsyncClient(timeout=20.0) as client:
+                    resp = await client.post(
+                        f"{self.base_url}/v2/systemone",
+                        headers=self._headers(),
+                        json={
+                            "model": "sarvam-prism",
+                            "state": context,
+                            "questions": {
+                                "contradiction_triage": {
+                                    "type": "choice",
+                                    "instructions": question,
+                                    "criteria": criteria,
+                                }
+                            },
+                        },
+                    )
+                latency_ms = int((time.perf_counter() - t0) * 1000)
+                if resp.status_code != 200:
+                    fallback_reason = f"http_{resp.status_code}"
                     telemetry.record(
                         case_id,
                         ProviderCallRecord(
@@ -683,19 +831,71 @@ class SarvamService:
                             model="sarvam-prism",
                             endpoint="/v2/systemone",
                             language="en-IN",
-                            latency_ms=int((time.perf_counter() - t0) * 1000),
-                            status="live_ok",
+                            latency_ms=latency_ms,
+                            status="live_error",
+                            detail=f"status={resp.status_code}",
                         ),
                     )
-                    return PrismTriageResponse(
-                        model="sarvam-prism",
-                        question=question,
-                        recommended_value=best_val,
-                        options=scored,
-                        provider="sarvam-prism-live",
-                    )
-            except Exception:
-                pass
+                else:
+                    data = resp.json()
+                    ans = (data.get("answers") or {}).get("contradiction_triage") or {}
+                    probs = ans.get("probabilities")
+                    if not isinstance(probs, dict) or not all(k in probs for k in criteria):
+                        fallback_reason = "invalid_response_schema"
+                    else:
+                        scored: list[PrismOptionScore] = []
+                        best_val = conflicting_facts[0].value
+                        best_prob = -1.0
+                        valid_probs = True
+                        for idx, f in enumerate(conflicting_facts):
+                            opt_key = f"opt_{idx}"
+                            p = float(probs[opt_key])
+                            if not math.isfinite(p) or p < 0.0 or p > 1.0:
+                                valid_probs = False
+                                break
+                            if p > best_prob:
+                                best_prob = p
+                                best_val = f.value
+                            scored.append(
+                                PrismOptionScore(
+                                    label=criteria[opt_key],
+                                    value=f.value,
+                                    probability=round(p, 3),
+                                    rationale=f"Sarvam Prism signal clarity ({f.source_type.value.replace('_', ' ')})",
+                                )
+                            )
+                        if valid_probs and scored:
+                            telemetry.record(
+                                case_id,
+                                ProviderCallRecord(
+                                    product="Sarvam Prism",
+                                    model="sarvam-prism",
+                                    endpoint="/v2/systemone",
+                                    language="en-IN",
+                                    latency_ms=latency_ms,
+                                    status="live_ok",
+                                ),
+                            )
+                            return PrismTriageResponse(
+                                model="sarvam-prism",
+                                question=question,
+                                recommended_value=best_val,
+                                options=scored,
+                                provider="sarvam-prism-live",
+                                status="LIVE_VERIFIED",
+                                fallback_used=False,
+                                fallback_reason=None,
+                            )
+                        fallback_reason = "invalid_probability_values"
+            except httpx.TimeoutException:
+                fallback_reason = "timeout"
+            except Exception as exc:
+                fallback_reason = f"network_or_client_error:{type(exc).__name__}"
+
+            if fallback_reason:
+                logging.getLogger("mehnat.prism").warning(
+                    "Sarvam Prism fallback triggered: reason=%s", fallback_reason
+                )
 
         scored = []
         total_score = sum(
@@ -723,7 +923,10 @@ class SarvamService:
             question=question,
             recommended_value=best_val,
             options=scored,
-            provider="sarvam-prism-fallback",
+            provider="deterministic-rules",
+            status="NOT_CONFIGURED" if fallback_reason == "api_key_not_configured" else "FALLBACK",
+            fallback_used=True,
+            fallback_reason=fallback_reason,
         )
 
 

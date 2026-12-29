@@ -56,6 +56,7 @@ export default function StartOnboardingPage() {
   const [voiceText, setVoiceText] = useState("");
   const [extracting, setExtracting] = useState(false);
   const [missingAfterVoice, setMissingAfterVoice] = useState<string[]>([]);
+  const [clarifications, setClarifications] = useState<Array<{ field: string; question: string }>>([]);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
 
@@ -144,6 +145,7 @@ export default function StartOnboardingPage() {
         overtime_payment: ex.overtime_payment != null ? String(ex.overtime_payment) : prev.overtime_payment ?? "",
       }));
       setMissingAfterVoice(data.missing_fields || []);
+      setClarifications(data.clarification_prompts || []);
       setScreen(4);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Voice extraction failed.");
@@ -585,6 +587,54 @@ export default function StartOnboardingPage() {
                 <p className="mt-2 rounded-xl bg-[#F59E32]/15 px-3 py-2 text-xs font-semibold text-[#A84B08]">
                   {formatTemplate(t.onboarding.missingFromSpeech, { fields: missingAfterVoice.join(", ") })}
                 </p>
+              )}
+              {clarifications.length > 0 && (
+                <div className="mt-3 space-y-2.5">
+                  {clarifications.map((cl) => {
+                    const ansKey = cl.field === "advance_received" ? "confirmed_advance" : "overtime_payment";
+                    return (
+                      <div key={cl.field} className="rounded-xl border border-[#DFE5E8] bg-[#FAF8F3] p-3.5 space-y-2">
+                        <p className="text-sm font-bold text-[#102A43]">{cl.question}</p>
+                        <div className="flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const idx = QUESTION_META.findIndex((q) => q.key === ansKey);
+                              if (idx >= 0) {
+                                setQIdx(idx);
+                                setScreen(3);
+                              }
+                            }}
+                            className="rounded-lg border border-[#102A43] bg-white px-3 py-1.5 text-xs font-semibold text-[#102A43] cursor-pointer"
+                          >
+                            Yes, enter amount
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAnswers((p) => ({ ...p, [ansKey]: "0" }));
+                              setUnknownFields((p) => p.filter((k) => k !== ansKey));
+                              setClarifications((p) => p.filter((x) => x.field !== cl.field));
+                            }}
+                            className="rounded-lg border border-[#DFE5E8] bg-white px-3 py-1.5 text-xs font-semibold text-[#087A55] cursor-pointer"
+                          >
+                            No, none
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUnknownFields((p) => (p.includes(ansKey) ? p : [...p, ansKey]));
+                              setClarifications((p) => p.filter((x) => x.field !== cl.field));
+                            }}
+                            className="rounded-lg border border-[#DFE5E8] bg-white px-3 py-1.5 text-xs font-semibold text-[#526574] cursor-pointer"
+                          >
+                            I am not sure
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               )}
             </div>
 

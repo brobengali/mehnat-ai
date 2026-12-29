@@ -252,5 +252,36 @@ class PrismTriageResponse(BaseModel):
     question: str
     recommended_value: Decimal
     options: list[PrismOptionScore]
-    provider: Literal["sarvam-prism-live", "sarvam-prism-fallback"]
+    provider: Literal["sarvam-prism-live", "deterministic-rules"]
+    status: Literal["LIVE_VERIFIED", "FALLBACK", "UNAVAILABLE", "NOT_CONFIGURED"] = "LIVE_VERIFIED"
+    fallback_used: bool = False
+    fallback_reason: Optional[str] = None
+
+
+class DocumentJobStatusResponse(BaseModel):
+    job_id: str
+    sarvam_job_id: Optional[str] = None
+    case_id: str
+    filename: str
+    status: Literal[
+        "pending",
+        "processing",
+        "completed",
+        "partially_completed",
+        "failed",
+        "rejected",
+    ]
+    stage: Literal[
+        "uploading",
+        "reading_document",
+        "identifying_wages",
+        "checking_records",
+        "ready_for_review",
+        "failed",
+    ]
+    provider: Literal["sarvam-document-ai", "manual-fallback"] = "sarvam-document-ai"
+    requires_review: bool = True
+    error_detail: Optional[str] = None
+    normalized_document: Optional[dict] = None
+    updated_case: Optional[AuditCase] = None
 

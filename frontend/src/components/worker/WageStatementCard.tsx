@@ -45,7 +45,13 @@ export function WageStatementCard({
 
   function handleDownloadPdf() {
     if (typeof window === "undefined") return;
+    const prevTitle = document.title;
+    const slug = auditCase.period_label.replace(/[^A-Za-z0-9]+/g, "_");
+    document.title = `Mehnat_AI_Wage_Statement_${slug}`;
     window.print();
+    setTimeout(() => {
+      document.title = prevTitle;
+    }, 500);
   }
 
   return (

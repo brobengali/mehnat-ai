@@ -70,3 +70,38 @@ h1, h2, h3, h4 {
     transition-duration: 0.01ms !important;
   }
 }
+
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #102a43 !important;
+    font-size: 11pt !important;
+    line-height: 1.4 !important;
+  }
+  body * {
+    visibility: hidden !important;
+  }
+  #wage-statement,
+  #wage-statement * {
+    visibility: visible !important;
+  }
+  #wage-statement {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    break-inside: avoid !important;
+  }
+  .print\\:hidden {
+    display: none !important;
+  }
+}

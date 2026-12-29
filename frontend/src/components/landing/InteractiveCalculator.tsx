@@ -50,12 +50,25 @@ export function InteractiveCalculator() {
     paidParsed.kind === "negative" ||
     advParsed.kind === "negative";
 
+  const hasInvalid =
+    daysParsed.kind === "invalid" ||
+    wageParsed.kind === "invalid" ||
+    otParsed.kind === "invalid" ||
+    paidParsed.kind === "invalid" ||
+    advParsed.kind === "invalid";
+
   const canComputeEarnings =
     daysParsed.kind === "valid" &&
     !daysTooHigh &&
-    wageParsed.kind === "valid";
+    wageParsed.kind === "valid" &&
+    (otParsed.kind === "empty" || otParsed.kind === "valid");
 
-  const canComputeBalance = canComputeEarnings && paidParsed.kind === "valid";
+  const canComputeBalance =
+    canComputeEarnings &&
+    paidParsed.kind === "valid" &&
+    (advParsed.kind === "empty" || advParsed.kind === "valid") &&
+    !hasNegative &&
+    !hasInvalid;
 
   const regularPaise = canComputeEarnings
     ? Math.round(daysParsed.value * wageParsed.paise)
@@ -197,8 +210,17 @@ export function InteractiveCalculator() {
                   min={0}
                   value={overtimeInput}
                   onChange={(e) => setOvertimeInput(e.target.value)}
-                  className="min-h-[48px] w-full rounded-xl border border-[#DFE5E8] bg-white px-4 text-base font-semibold text-[#102A43] tabular-nums focus:border-[#102A43] focus:outline-none"
+                  className={`min-h-[48px] w-full rounded-xl border bg-white px-4 text-base font-semibold text-[#102A43] tabular-nums focus:outline-none ${
+                    otParsed.kind === "negative" || otParsed.kind === "invalid"
+                      ? "border-[#B42318] ring-1 ring-[#B42318]"
+                      : "border-[#DFE5E8] focus:border-[#102A43]"
+                  }`}
                 />
+                {otParsed.kind === "negative" && (
+                  <p className="mt-1 text-xs font-medium text-[#B42318]">
+                    {t.calculator.negativeWarning}
+                  </p>
+                )}
                 <p className="mt-1 text-xs text-[#526574]">
                   {otParsed.kind === "empty"
                     ? t.calculator.unspecifiedAssumedZero
@@ -234,8 +256,17 @@ export function InteractiveCalculator() {
                   min={0}
                   value={advanceInput}
                   onChange={(e) => setAdvanceInput(e.target.value)}
-                  className="min-h-[48px] w-full rounded-xl border border-[#DFE5E8] bg-white px-4 text-base font-semibold text-[#102A43] tabular-nums focus:border-[#102A43] focus:outline-none"
+                  className={`min-h-[48px] w-full rounded-xl border bg-white px-4 text-base font-semibold text-[#102A43] tabular-nums focus:outline-none ${
+                    advParsed.kind === "negative" || advParsed.kind === "invalid"
+                      ? "border-[#B42318] ring-1 ring-[#B42318]"
+                      : "border-[#DFE5E8] focus:border-[#102A43]"
+                  }`}
                 />
+                {advParsed.kind === "negative" && (
+                  <p className="mt-1 text-xs font-medium text-[#B42318]">
+                    {t.calculator.negativeWarning}
+                  </p>
+                )}
                 <p className="mt-1 text-xs text-[#526574]">
                   {advParsed.kind === "empty"
                     ? t.calculator.unspecifiedAssumedZero
