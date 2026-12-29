@@ -82,7 +82,9 @@ export default function PersonalAppHomePage() {
                   </div>
                   <div className="text-right tabular-nums">
                     <p className="text-xl font-extrabold text-[#A84B08]">
-                      ₹{new Intl.NumberFormat("en-IN").format(c.outstanding_amount_inr)}
+                      {c.outstanding_amount_inr === null
+                        ? "—"
+                        : `₹${new Intl.NumberFormat("en-IN").format(c.outstanding_amount_inr)}`}
                     </p>
                     <span className="text-xs font-semibold text-[#526574]">
                       {c.status === "finalized" ? "Confirmed" : "Needs review"}

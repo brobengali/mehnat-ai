@@ -3,52 +3,55 @@
 import React from "react";
 import Link from "next/link";
 import { ArrowRight, Camera, CheckCircle2, FileText, Mic, Scale } from "lucide-react";
-
-const STEPS = [
-  {
-    num: "01",
-    title: "Tell us about your work.",
-    body: "Speak in your own language—or enter simple numbers step by step. Mention your daily rate, how many days you worked, and any overtime.",
-    visualLabel: "Voice Recording • Hindi / Kannada / 10+ Languages",
-    quote: "“Maine November mein 26 din kaam kiya. Daily mazdoori ₹850 hai.”",
-    icon: Mic,
-  },
-  {
-    num: "02",
-    title: "Add your records.",
-    body: "Take a photo of the handwritten site attendance register, upload UPI payment screenshots, or attach an audio agreement.",
-    visualLabel: "Evidence • Register Photos + UPI Screenshots",
-    quote: "26 attendance ticks • ₹18,000 across 3 UPI transfers • ₹2,000 advance",
-    icon: Camera,
-  },
-  {
-    num: "03",
-    title: "Review the differences.",
-    body: "If the contractor's voice note says 22 days but the register shows 26 days, Mehnat AI pauses and asks you to confirm before finalizing.",
-    visualLabel: "Conflict Check • Side-by-side impact",
-    quote: "Choosing 26 days instead of 22 adds ₹3,400 to your expected wages.",
-    icon: Scale,
-  },
-  {
-    num: "04",
-    title: "Understand your balance.",
-    body: "Get a clear wage statement you can listen to in your language, download as a PDF, or share with your contractor as a respectful WhatsApp message.",
-    visualLabel: "Statement & Reminder • You stay in control",
-    quote: "₹4,500 estimated remaining balance • Ready to review & share",
-    icon: FileText,
-  },
-];
+import { useLanguage } from "@/components/LanguageProvider";
 
 export function HowItWorksSection() {
+  const { t } = useLanguage();
+
+  const STEPS = [
+    {
+      num: "01",
+      title: t.howItWorks.step1Title,
+      body: t.howItWorks.step1Body,
+      visualLabel: "Saaras v4 & Dictate",
+      quote: "“Maine November mein 26 din kaam kiya. Daily mazdoori ₹850 hai.”",
+      icon: Mic,
+    },
+    {
+      num: "02",
+      title: t.howItWorks.step2Title,
+      body: t.howItWorks.step2Body,
+      visualLabel: "Document AI",
+      quote: "26 attendance ticks • ₹18,000 across 3 UPI transfers • ₹2,000 advance",
+      icon: Camera,
+    },
+    {
+      num: "03",
+      title: t.howItWorks.step3Title,
+      body: t.howItWorks.step3Body,
+      visualLabel: "Sarvam Prism",
+      quote: "Choosing 26 days instead of 22 adds ₹3,400 to your expected wages.",
+      icon: Scale,
+    },
+    {
+      num: "04",
+      title: t.howItWorks.step4Title,
+      body: t.howItWorks.step4Body,
+      visualLabel: "Bulbul v3 & WhatsApp",
+      quote: "₹4,500 estimated remaining balance • Ready to review & share",
+      icon: FileText,
+    },
+  ];
+
   return (
     <section className="border-b border-[#DFE5E8] bg-white py-16 sm:py-24">
       <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl space-y-3 mb-14">
           <span className="inline-block rounded-full border border-[#DFE5E8] bg-[#FAF8F3] px-3 py-1 text-xs font-semibold uppercase tracking-wider text-[#526574]">
-            Four Clear Steps
+            {t.howItWorks.badge}
           </span>
           <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-[#102A43]">
-            From scattered notes to a clear wage statement.
+            {t.howItWorks.headline}
           </h2>
         </div>
 
@@ -97,7 +100,7 @@ export function HowItWorksSection() {
             href="/start"
             className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-[#102A43] px-7 text-base font-bold text-white hover:bg-[#081F33] transition-colors"
           >
-            <span>Start checking your wages</span>
+            <span>{t.howItWorks.cta}</span>
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </Link>
         </div>

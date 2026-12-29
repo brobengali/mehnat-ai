@@ -47,7 +47,9 @@ export function FinancialOverview({ ledger, copy }: Props) {
           </div>
 
           <p className="text-3xl sm:text-4xl font-bold tracking-tight text-[#0F2454] tabular-nums transition-all duration-200">
-            {formatINR(ledger.outstanding_amount_inr)}
+            {ledger.outstanding_amount_inr === null
+              ? "—"
+              : formatINR(ledger.outstanding_amount_inr)}
           </p>
           <p className="text-sm font-semibold text-[#101828]">
             {isFinalized
@@ -97,7 +99,9 @@ export function FinancialOverview({ ledger, copy }: Props) {
                   remaining > 0 ? "text-[#B91C1C]" : "text-[#047857]"
                 }`}
               >
-                {formatINR(ledger.outstanding_amount_inr)}
+                {ledger.outstanding_amount_inr === null
+                  ? "—"
+                  : formatINR(ledger.outstanding_amount_inr)}
               </p>
             </div>
           </div>

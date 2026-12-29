@@ -49,12 +49,13 @@ Mehnat AI supports **all 22 scheduled Indian languages** plus English with nativ
 
 | Sarvam Product | Model / Endpoint | Role in Mehnat AI |
 | --- | --- | --- |
-| **Saaras** | `saaras:v2` (`/speech-to-text-translate`) | Multilingual speech recognition & translation for Kannada/Hindi voice notes |
-| **Bulbul** | `bulbul:v3` (`/text-to-speech`) | Natural spoken wage explanations across 10 Indian languages (Hindi, Kannada, Bengali, Tamil, Telugu, Marathi, Gujarati, Malayalam, Punjabi, Odia) + English |
-| **Mayura / Sarvam Translate** | `/translate` | Cross-language translation across all 22 scheduled Indian languages and English |
-| **Sarvam 105B** | `sarvam-105b` (`/v1/chat/completions`) | Multilingual structured fact extraction and reasoning |
-| **Sarvam Prism** | `sarvam-prism` (`/v2/systemone`) | Decisions API for contradiction triage with calibrated reliability probabilities |
-| **Document AI (Sarvam Vision)** | `/doc-ai/v1/job/parse` | Parsing handwritten attendance registers and UPI payment screenshots |
+| **Saaras** | `saaras:v4` (`/speech-to-text`) | Multilingual speech recognition & translation across 23 languages |
+| **Dictate** | `POST /v2/dictate` | Clean voice-first onboarding & formatted worker input across 23 languages |
+| **Bulbul** | `bulbul:v3` (`/text-to-speech`) | Natural spoken wage explanations across 11 documented languages (10 Indian + English) |
+| **Mayura & Sarvam Translate** | `mayura:v1` / `sarvam-translate:v1` (`/translate`) | Conversational (11 languages) and formal (23 languages) translation |
+| **Sarvam 105B** | `sarvam-105b` (`/v1/chat/completions`) | Structured employment fact extraction & reasoning |
+| **Sarvam Prism** | `sarvam-prism` (`/v2/systemone`) | Decisions API for bounded evidence classification & contradiction triage |
+| **Document AI (Sarvam Vision)** | `/doc-ai/v1/job/parse` | Parsing attendance registers, UPI screenshots, agreements & receipts across 23 languages |
 
 ## System Architecture
 

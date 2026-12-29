@@ -134,8 +134,17 @@ class WageLedger(BaseModel):
     total_expected_inr: Decimal
     payment_received_inr: Decimal
     confirmed_advance_inr: Decimal
-    outstanding_amount_inr: Decimal
+    outstanding_amount_inr: Optional[Decimal] = None
     status: Literal["finalized", "pending_clarification"]
+    calculation_status: Literal[
+        "estimated_outstanding",
+        "confirmed_by_worker",
+        "pending_evidence_review",
+        "fully_paid",
+        "potential_overpayment",
+        "insufficient_information",
+    ] = "estimated_outstanding"
+    missing_required_fields: list[str] = Field(default_factory=list)
     unresolved_contradictions_count: int = 0
     line_items: list[LedgerLineItem] = Field(default_factory=list)
 
@@ -188,7 +197,7 @@ class CaseSummary(BaseModel):
     work_type: str
     work_location: str
     period_label: str
-    outstanding_amount_inr: Decimal
+    outstanding_amount_inr: Optional[Decimal] = None
     status: Literal["finalized", "pending_clarification"]
     evidence_count: int
     created_at: datetime
@@ -225,7 +234,7 @@ class ExplanationResponse(BaseModel):
 class ReminderResponse(BaseModel):
     contractor_name: str
     contractor_language: LanguageCode
-    outstanding_amount_inr: Decimal
+    outstanding_amount_inr: Optional[Decimal] = None
     message_contractor_lang: str
     message_worker_lang: str
     message_english: str

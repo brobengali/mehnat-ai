@@ -113,9 +113,19 @@ def calculate_wage_ledger(
     )
     payment_ids = [f.id for f in payment_facts]
 
-    regular_earnings = _q(working_days * daily_wage)
-    total_expected = _q(regular_earnings + overtime_payment)
-    outstanding_amount = _q(total_expected - payment_received - confirmed_advance)
+    missing_required: list[str] = []
+    if days_status == VerificationStatus.NEEDS_CLARIFICATION:
+        missing_required.append("working_days")
+    if wage_status == VerificationStatus.NEEDS_CLARIFICATION:
+        missing_required.append("daily_wage")
+
+    insufficient = len(missing_required) > 0
+
+    regular_earnings = Decimal("0.00") if insufficient else _q(working_days * daily_wage)
+    total_expected = Decimal("0.00") if insufficient else _q(regular_earnings + overtime_payment)
+    outstanding_amount: Decimal | None = (
+        None if insufficient else _q(total_expected - payment_received - confirmed_advance)
+    )
 
     regular_status = (
         VerificationStatus.VERIFIED
@@ -213,14 +223,29 @@ def calculate_wage_ledger(
         LedgerLineItem(
             particular="Potential outstanding amount",
             field_key="outstanding_amount",
-            amount_or_value=outstanding_amount,
-            formatted_value=_format_inr(outstanding_amount),
-            is_currency=True,
+            amount_or_value=outstanding_amount if outstanding_amount is not None else Decimal("0"),
+            formatted_value=_format_inr(outstanding_amount) if outstanding_amount is not None else "Insufficient information",
+            is_currency=outstanding_amount is not None,
             verification_status=final_status,
             supporting_fact_ids=days_ids + wage_ids + ot_ids + payment_ids + adv_ids,
-            formula_note=f"{_format_inr(total_expected)} − {_format_inr(payment_received)} − {_format_inr(confirmed_advance)}",
+            formula_note=(
+                f"Missing required: {', '.join(missing_required)}"
+                if insufficient
+                else f"{_format_inr(total_expected)} − {_format_inr(payment_received)} − {_format_inr(confirmed_advance)}"
+            ),
         ),
     ]
+
+    if insufficient:
+        calc_status = "insufficient_information"
+    elif unresolved_count > 0:
+        calc_status = "pending_evidence_review"
+    elif outstanding_amount == Decimal("0"):
+        calc_status = "fully_paid"
+    elif outstanding_amount is not None and outstanding_amount < Decimal("0"):
+        calc_status = "potential_overpayment"
+    else:
+        calc_status = "confirmed_by_worker"
 
     return WageLedger(
         working_days=working_days,
@@ -231,7 +256,9 @@ def calculate_wage_ledger(
         payment_received_inr=_q(payment_received),
         confirmed_advance_inr=_q(confirmed_advance),
         outstanding_amount_inr=outstanding_amount,
-        status="finalized" if unresolved_count == 0 else "pending_clarification",
+        status="finalized" if (unresolved_count == 0 and not insufficient) else "pending_clarification",
+        calculation_status=calc_status,
+        missing_required_fields=missing_required,
         unresolved_contradictions_count=unresolved_count,
         line_items=line_items,
     )
@@ -239,15 +266,22 @@ def calculate_wage_ledger(
 
 def generate_multilingual_explanations(ledger: WageLedger) -> tuple[str, str, str]:
     """Return spoken-friendly explanations in (Hindi, Kannada, English)."""
+    if ledger.calculation_status == "insufficient_information" or ledger.outstanding_amount_inr is None:
+        missing = ", ".join(ledger.missing_required_fields) or "required wage details"
+        hi = f"सही हिसाब लगाने के लिए कृपया ज़रूरी जानकारी ({missing}) दर्ज करें। अधूरी जानकारी के बिना बकाया नहीं निकाला जा सकता।"
+        kn = f"ಸರಿಯಾದ ಲೆಕ್ಕಾಚಾರಕ್ಕಾಗಿ ದಯವಿಟ್ಟು ಅಗತ್ಯ ಮಾಹಿತಿಯನ್ನು ({missing}) ನಮೂದಿಸಿ."
+        en = f"Please provide the missing required details ({missing}) before an outstanding balance can be calculated."
+        return hi, kn, en
+
     outstanding_str = _format_inr(ledger.outstanding_amount_inr)
     total_str = _format_inr(ledger.total_expected_inr)
     received_str = _format_inr(ledger.payment_received_inr)
 
     if ledger.unresolved_contradictions_count > 0:
         hi = (
-            f"Abhi aapke records mein {ledger.unresolved_contradictions_count} jaankari par matbhed hai. "
-            f"Maujooda anuman ke hisaab se {outstanding_str} baaki dikh raha hai. "
-            "Kripya pehle matbhed ki pushti karein taaki final hisaab ban sake."
+            f"अभी आपके रिकॉर्ड्स में {ledger.unresolved_contradictions_count} जानकारी पर मतभेद है। "
+            f"मौजूदा अनुमान के हिसाब से {outstanding_str} बाकी दिख रहा है। "
+            "कृपया पहले मतभेद की पुष्टि करें ताकि अंतिम हिसाब बन सके।"
         )
         kn = (
             f"ನಿಮ್ಮ ದಾಖಲೆಗಳಲ್ಲಿ {ledger.unresolved_contradictions_count} ವ್ಯತ್ಯಾಸಗಳು ಕಂಡುಬಂದಿವೆ. "
@@ -262,9 +296,13 @@ def generate_multilingual_explanations(ledger: WageLedger) -> tuple[str, str, st
         return hi, kn, en
 
     if ledger.outstanding_amount_inr > Decimal("0"):
+        days_int = int(ledger.working_days)
+        wage_str = _format_inr(ledger.daily_wage_inr)
+        adv_str = _format_inr(ledger.confirmed_advance_inr)
         hi = (
-            f"Aapke records ke hisaab se {outstanding_str} ka payment abhi baaki dikh raha hai. "
-            "Kya aap contractor ko payment reminder bhejna chahenge?"
+            f"आपने {days_int} दिन काम किया है। आपकी रोज़ की मज़दूरी {wage_str} है। "
+            f"ओवरटाइम मिलाकर आपकी कुल कमाई {total_str} है। आपको {received_str} मिल चुके हैं। "
+            f"{adv_str} एडवांस काटने के बाद {outstanding_str} बकाया दिखाई दे रहे हैं।"
         )
         kn = (
             f"ನಿಮ್ಮ ದಾಖಲೆಗಳ ಪ್ರಕಾರ {outstanding_str} ಪಾವತಿ ಇನ್ನೂ ಬಾಕಿ ಇದೆ (ಒಟ್ಟು {total_str}, ಪಾವತಿಸಿದ್ದು {received_str}). "
@@ -275,12 +313,12 @@ def generate_multilingual_explanations(ledger: WageLedger) -> tuple[str, str, st
             f"(out of {total_str} total expected). Would you like to send a payment reminder to the contractor?"
         )
     elif ledger.outstanding_amount_inr == Decimal("0"):
-        hi = f"Aapke sabhi records ke hisaab se poora {total_str} ka hisaab barabar hai. Koi payment baaki nahi hai."
+        hi = f"आपके सभी रिकॉर्ड्स के हिसाब से पूरा {total_str} का हिसाब बराबर है। कोई पैसा बाकी नहीं है।"
         kn = f"ನಿಮ್ಮ ಎಲ್ಲಾ ದಾಖಲೆಗಳ ಪ್ರಕಾರ ಒಟ್ಟು {total_str} ಪಾವತಿ ಸಂಪೂರ್ಣವಾಗಿದೆ. ಯಾವುದೇ ಬಾಕಿ ಇಲ್ಲ."
         en = f"According to your verified records, the full {total_str} has been settled with no outstanding balance."
     else:
         overpaid = _format_inr(abs(ledger.outstanding_amount_inr))
-        hi = f"Aapke records ke hisaab se contractor ne {overpaid} zyada payment kiya hai."
+        hi = f"आपके रिकॉर्ड्स के हिसाब से ठेकेदार ने {overpaid} ज़्यादा भुगतान किया है।"
         kn = f"ನಿಮ್ಮ ದಾಖಲೆಗಳ ಪ್ರಕಾರ ಗುತ್ತಿಗೆದಾರರು {overpaid} ಹೆಚ್ಚುವರಿ ಪಾವತಿ ಮಾಡಿದ್ದಾರೆ."
         en = f"According to your verified records, there is an overpayment of {overpaid}."
 

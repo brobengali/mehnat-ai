@@ -1,8 +1,13 @@
+"use client";
+
 import React from "react";
 import Link from "next/link";
 import { ArrowRight, Lock, ShieldCheck, Trash2, UserCheck } from "lucide-react";
+import { useLanguage } from "@/components/LanguageProvider";
 
 export function TrustAndFinalCta() {
+  const { t } = useLanguage();
+
   const commitments = [
     {
       icon: Lock,
@@ -32,12 +37,10 @@ export function TrustAndFinalCta() {
         <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
           <div className="max-w-2xl space-y-3 mb-12">
             <span className="inline-block rounded-full border border-[#DFE5E8] bg-[#FAF8F3] px-3 py-1 text-xs font-semibold uppercase tracking-wider text-[#526574]">
-              Privacy &amp; Control
+              {t.trust.badge}
             </span>
             <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#102A43]">
-              Your records are personal.
-              <br />
-              You stay in control.
+              {t.trust.headline}
             </h2>
           </div>
 
@@ -62,7 +65,7 @@ export function TrustAndFinalCta() {
               href="/privacy"
               className="text-sm font-semibold text-[#102A43] underline underline-offset-4 hover:text-[#A84B08]"
             >
-              Read our full privacy &amp; data handling policy →
+              {t.trust.readPolicy} →
             </Link>
           </div>
         </div>
@@ -72,25 +75,23 @@ export function TrustAndFinalCta() {
         <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8 flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
           <div className="max-w-2xl space-y-4">
             <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight">
-              Every day you worked matters.
+              {t.trust.finalHeadline}
             </h2>
-            <p className="text-lg text-[#CBD5E1]">
-              Take the first step towards understanding your wages.
-            </p>
+            <p className="text-lg text-[#CBD5E1]">{t.trust.finalSubcopy}</p>
           </div>
           <div className="flex flex-col gap-3 sm:flex-row">
             <Link
               href="/start"
               className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-[#F59E32] px-7 text-base font-bold text-[#081F33] hover:bg-[#e58e22] transition-colors"
             >
-              <span>Check my wages</span>
+              <span>{t.hero.primaryCta}</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
             <Link
               href="/demo"
               className="inline-flex min-h-[52px] items-center justify-center rounded-xl border border-white/25 px-6 text-base font-semibold text-white hover:bg-white/10 transition-colors"
             >
-              Explore the demo
+              {t.trust.exploreDemo}
             </Link>
           </div>
         </div>

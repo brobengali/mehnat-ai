@@ -67,8 +67,10 @@ export default function CaseHistoryPage() {
                 <Link href={`/app/case/${c.case_id}`} className="flex-1 min-w-0">
                   <p className="text-lg font-bold text-[#102A43] truncate">{c.worker_name}</p>
                   <p className="text-sm text-[#526574]">
-                    {c.period_label} • {c.work_type} • ₹
-                    {new Intl.NumberFormat("en-IN").format(c.outstanding_amount_inr)}
+                    {c.period_label} • {c.work_type} •{" "}
+                    {c.outstanding_amount_inr === null
+                      ? "Insufficient info"
+                      : `₹${new Intl.NumberFormat("en-IN").format(c.outstanding_amount_inr)}`}
                   </p>
                 </Link>
                 <button

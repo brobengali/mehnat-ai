@@ -97,3 +97,49 @@ def test_zero_balance_and_overpayment():
     )
     assert over_ledger.outstanding_amount_inr == Decimal("-1000.00")
     assert _format_inr(over_ledger.outstanding_amount_inr) == "-₹1,000"
+
+
+def test_missing_daily_wage_never_shows_overpayment():
+    from app.models.schemas import EvidenceSourceType, ExtractedFact, FactFieldName, LanguageCode, VerificationStatus
+
+    def make_fact(fn, val):
+        return ExtractedFact(
+            id=f"f-{fn.value}-{val}",
+            field_name=fn,
+            label=fn.value,
+            value=Decimal(val),
+            unit="days" if fn == FactFieldName.WORKING_DAYS else "INR",
+            source_id="s1",
+            source_title="Test",
+            source_type=EvidenceSourceType.SALARY_AGREEMENT,
+            source_language=LanguageCode.ENGLISH,
+            original_excerpt="test",
+            translated_excerpt="test",
+            audio_timestamp_or_region="0",
+            confidence=1.0,
+            verification_status=VerificationStatus.VERIFIED,
+        )
+
+    ledger = calculate_wage_ledger(
+        [
+            make_fact(FactFieldName.WORKING_DAYS, "28"),
+            make_fact(FactFieldName.OVERTIME_PAYMENT, "2400"),
+            make_fact(FactFieldName.PAYMENT_RECEIVED, "18000"),
+            make_fact(FactFieldName.CONFIRMED_ADVANCE, "2000"),
+        ],
+        [],
+    )
+    assert ledger.calculation_status == "insufficient_information"
+    assert ledger.outstanding_amount_inr is None
+    assert "daily_wage" in ledger.missing_required_fields
+
+
+def test_indic_number_expressions():
+    from app.services.extraction.indic_numbers import parse_indic_number_phrase
+
+    assert parse_indic_number_phrase("850 rupaye daily") == Decimal("850")
+    assert parse_indic_number_phrase("साढ़े आठ सौ रुपये") == Decimal("850")
+    assert parse_indic_number_phrase("अठारह हज़ार") == Decimal("18000")
+    assert parse_indic_number_phrase("एक लाख बीस हज़ार") == Decimal("120000")
+    assert parse_indic_number_phrase("बारह हज़ार") == Decimal("12000")
+    assert parse_indic_number_phrase("एक लाख बीस हज़ार") != parse_indic_number_phrase("बारह हज़ार")

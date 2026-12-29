@@ -47,7 +47,7 @@ export const LANGUAGE_OPTIONS: LanguageOption[] = [
   { code: "as-IN", label: "Assamese", nativeLabel: "অসমীয়া", ttsSupported: false, fontFamily: "Noto Sans Bengali" },
   { code: "ur-IN", label: "Urdu", nativeLabel: "اردو", ttsSupported: false, rtl: true, fontFamily: "Noto Sans Arabic" },
   { code: "sa-IN", label: "Sanskrit", nativeLabel: "संस्कृतम्", ttsSupported: false, fontFamily: "Noto Sans Devanagari" },
-  { code: "ks-IN", label: "Kashmiri", nativeLabel: "कॉशुर", ttsSupported: false, fontFamily: "Noto Sans Devanagari" },
+  { code: "ks-IN", label: "Kashmiri", nativeLabel: "کٲشُر", ttsSupported: false, rtl: true, fontFamily: "Noto Sans Arabic" },
   { code: "kok-IN", label: "Konkani", nativeLabel: "कोंकणी", ttsSupported: false, fontFamily: "Noto Sans Devanagari" },
   { code: "mai-IN", label: "Maithili", nativeLabel: "मैथिली", ttsSupported: false, fontFamily: "Noto Sans Devanagari" },
   { code: "mni-IN", label: "Manipuri", nativeLabel: "মৈতৈলোন্", ttsSupported: false, fontFamily: "Noto Sans Bengali" },
@@ -55,7 +55,7 @@ export const LANGUAGE_OPTIONS: LanguageOption[] = [
   { code: "brx-IN", label: "Bodo", nativeLabel: "बड़ो", ttsSupported: false, fontFamily: "Noto Sans Devanagari" },
   { code: "doi-IN", label: "Dogri", nativeLabel: "डोगरी", ttsSupported: false, fontFamily: "Noto Sans Devanagari" },
   { code: "sat-IN", label: "Santali", nativeLabel: "ᱥᱟᱱᱛᱟᱲᱤ", ttsSupported: false, fontFamily: "Noto Sans Ol Chiki" },
-  { code: "sd-IN", label: "Sindhi", nativeLabel: "सिंधी", ttsSupported: false, rtl: true, fontFamily: "Noto Sans Arabic" },
+  { code: "sd-IN", label: "Sindhi", nativeLabel: "سنڌي", ttsSupported: false, rtl: true, fontFamily: "Noto Sans Arabic" },
 ];
 
 export type EvidenceSourceType =
@@ -134,8 +134,16 @@ export interface WageLedger {
   total_expected_inr: number | string;
   payment_received_inr: number | string;
   confirmed_advance_inr: number | string;
-  outstanding_amount_inr: number | string;
+  outstanding_amount_inr: number | string | null;
   status: "finalized" | "pending_clarification";
+  calculation_status?:
+    | "estimated_outstanding"
+    | "confirmed_by_worker"
+    | "pending_evidence_review"
+    | "fully_paid"
+    | "potential_overpayment"
+    | "insufficient_information";
+  missing_required_fields?: string[];
   unresolved_contradictions_count: number;
   line_items: LedgerLineItem[];
 }
@@ -171,7 +179,7 @@ export interface CaseSummary {
   work_type: string;
   work_location: string;
   period_label: string;
-  outstanding_amount_inr: number;
+  outstanding_amount_inr: number | null;
   status: "finalized" | "pending_clarification";
   evidence_count: number;
   created_at: string;

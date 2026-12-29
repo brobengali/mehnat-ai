@@ -33,7 +33,9 @@ from app.models.schemas import (
     VerificationStatus,
 )
 from app.services.demo_data import build_demo_case
-from app.services.sarvam_client import sarvam_service
+from app.services.localization.capabilities import LANGUAGE_CAPABILITIES
+from app.services.sarvam.telemetry import telemetry
+from app.services.sarvam_client import SarvamProviderError, sarvam_service
 from app.services.storage import case_store, max_days_for_period
 
 app = FastAPI(
@@ -452,9 +454,16 @@ async def submit_audio_evidence(
     if len(audio_bytes) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="Audio file exceeds 10 MB limit.")
 
-    transcript, english_text = await sarvam_service.transcribe_audio(
-        audio_bytes, file.filename or "voice.wav", language
-    )
+    try:
+        transcript, english_text, _detected = await sarvam_service.transcribe_audio(
+            audio_bytes,
+            file.filename or "voice.wav",
+            language,
+            case_id=case.case_id,
+            is_demo=case.is_demo,
+        )
+    except SarvamProviderError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     evidence = EvidenceItem(
         id=f"ev-{uuid.uuid4().hex[:8]}",
         source_type=source_type,
@@ -506,9 +515,20 @@ async def submit_document_evidence(
     if len(doc_bytes) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="Document exceeds 10 MB size limit.")
 
-    raw_ocr, english_ocr, _needs_manual = await sarvam_service.parse_document(
-        doc_bytes, file.filename or "document", mime or "application/octet-stream", language
-    )
+    try:
+        raw_ocr, english_ocr, _needs_manual = await sarvam_service.parse_document(
+            doc_bytes,
+            file.filename or "document",
+            mime or "application/octet-stream",
+            language,
+            case_id=case.case_id,
+            is_demo=case.is_demo,
+        )
+    except SarvamProviderError as exc:
+        if not manual_note.strip():
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        raw_ocr = f"Uploaded file '{file.filename}' (manual note provided)"
+        english_ocr = raw_ocr
     combined_raw = f"{raw_ocr}\n{manual_note}".strip() if manual_note.strip() else raw_ocr
     combined_en = f"{english_ocr}\n{manual_note}".strip() if manual_note.strip() else english_ocr
     tx_ref = _extract_tx_ref(combined_raw)
@@ -589,6 +609,11 @@ async def generate_payment_reminder(
 ) -> ReminderResponse:
     case = _resolve_case(case_id, session_id or x_demo_session)
     outstanding = case.ledger.outstanding_amount_inr
+    if outstanding is None:
+        raise HTTPException(
+            status_code=400,
+            detail="Cannot draft a payment reminder until daily wage and working days are provided.",
+        )
     formatted = _format_inr(outstanding)
     days = int(case.ledger.working_days)
     expected = _format_inr(case.ledger.total_expected_inr)
@@ -671,5 +696,108 @@ async def prism_triage_contradiction(
             detail="No matching contradiction found for Sarvam Prism triage.",
         )
     return await sarvam_service.evaluate_contradiction_with_prism(
-        target.field_label, target.conflicting_facts
+        target.field_label, target.conflicting_facts, case_id=case.case_id
     )
+
+
+@app.get("/api/capabilities")
+async def get_capabilities():
+    return {
+        "languages": {
+            code: {
+                "id": cap.id,
+                "native_name": cap.native_name,
+                "english_name": cap.english_name,
+                "direction": cap.direction,
+                "supports_stt": cap.supports_stt,
+                "supports_dictate": cap.supports_dictate,
+                "supports_bulbul": cap.supports_bulbul,
+                "supports_mayura": cap.supports_mayura,
+                "supports_sarvam_translate": cap.supports_sarvam_translate,
+                "supports_document_ai": cap.supports_document_ai,
+                "supports_voice_agent": cap.supports_voice_agent,
+            }
+            for code, cap in LANGUAGE_CAPABILITIES.items()
+        },
+        "telephony_configured": False,
+        "telephony_note": "Telephone calling via Sarvam Voice Agents (Samvaad) requires SIP/telephony provisioning. Browser-based voice assistant is active.",
+    }
+
+
+@app.get("/api/cases/{case_id}/telemetry")
+async def get_case_telemetry(case_id: str):
+    return {
+        "case_id": case_id,
+        "sarvam_live": sarvam_service.is_live,
+        "calls": telemetry.get_case_log(case_id),
+    }
+
+
+@app.post("/api/onboarding/voice-extract")
+async def onboarding_voice_extract(
+    file: UploadFile | None = File(default=None),
+    text: str = Form(default=""),
+    language: LanguageCode = Form(default=LanguageCode.HINDI),
+):
+    """
+    Use Sarvam Dictate (if audio provided) + Sarvam 105B to extract structured
+    onboarding fields and identify only missing fields.
+    """
+    transcript = text.strip()
+    if file is not None:
+        audio_bytes = await file.read()
+        try:
+            transcript = await sarvam_service.dictate_audio(
+                audio_bytes, file.filename or "onboarding.wav", language, case_id="onboarding"
+            )
+        except SarvamProviderError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    if not transcript:
+        raise HTTPException(status_code=400, detail="Please speak or enter text to extract details.")
+
+    extracted = await sarvam_service.extract_onboarding_from_text(transcript, language)
+    required_for_calc = ["worker_name", "period_label", "daily_wage", "working_days"]
+    missing = [
+        k for k in required_for_calc
+        if extracted.get(k if k != "period_label" else "month") is None
+    ]
+    return {
+        "transcript": transcript,
+        "extracted": extracted,
+        "missing_fields": missing,
+        "telephony_configured": False,
+    }
+
+
+@app.post("/api/assistant/turn")
+async def voice_assistant_turn(
+    message: str = Form(...),
+    language: LanguageCode = Form(default=LanguageCode.HINDI),
+    case_id: str | None = Form(default=None),
+):
+    """
+    Browser-based Mehnat Voice Assistant. Extracts details or answers questions
+    using deterministic case tools without ever sending contractor messages automatically.
+    """
+    extracted = await sarvam_service.extract_onboarding_from_text(message, language, case_id=case_id or "assistant")
+    missing = [
+        k for k in ("worker_name", "month", "daily_wage", "working_days")
+        if extracted.get(k) is None
+    ]
+    reply_en = (
+        f"I understood: days={extracted.get('working_days')}, daily_wage={extracted.get('daily_wage')}, "
+        f"paid={extracted.get('payment_received')}. "
+        + (f"Still needed: {', '.join(missing)}." if missing else "All key wage details are ready to calculate.")
+    )
+    reply_localized = (
+        reply_en
+        if language == LanguageCode.ENGLISH
+        else await sarvam_service.translate_from_english(reply_en, language, case_id=case_id or "assistant")
+    )
+    return {
+        "reply": reply_localized,
+        "extracted": extracted,
+        "missing_fields": missing,
+        "telephony_configured": False,
+    }

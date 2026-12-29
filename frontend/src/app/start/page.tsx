@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -8,15 +8,20 @@ import {
   ArrowRight,
   Check,
   FileText,
+  Loader2,
   Mic,
   PenLine,
+  Square,
   Volume2,
-  Loader2,
 } from "lucide-react";
 import { SiteNav } from "@/components/SiteNav";
 import { useLanguage } from "@/components/LanguageProvider";
 import { LANGUAGE_OPTIONS, type LanguageCode } from "@/types/audit";
-import { createPersonalCase } from "@/lib/api";
+import { createPersonalCase, submitDocumentEvidence } from "@/lib/api";
+
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") ??
+  (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "");
 
 type InputMode = "voice" | "manual" | "upload";
 
@@ -35,9 +40,8 @@ const QUESTIONS = [
 
 export default function StartOnboardingPage() {
   const router = useRouter();
-  const { language, setLanguage } = useLanguage();
-  const [screen, setScreen] = useState<1 | 2 | 3 | 4>(1);
-  const [inputMode, setInputMode] = useState<InputMode>("manual");
+  const { language, setLanguage, t } = useLanguage();
+  const [screen, setScreen] = useState<1 | 2 | 3 | 4 | "voice_flow" | "upload_flow">(1);
   const [qIdx, setQIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({
     period_label: "December 2026",
@@ -46,12 +50,133 @@ export default function StartOnboardingPage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Voice onboarding state
+  const [recording, setRecording] = useState(false);
+  const [voiceText, setVoiceText] = useState("");
+  const [extracting, setExtracting] = useState(false);
+  const [missingAfterVoice, setMissingAfterVoice] = useState<string[]>([]);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+
+  // Document-first upload state
+  const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [uploadWorkerName, setUploadWorkerName] = useState("");
+  const [uploadPeriod, setUploadPeriod] = useState("December 2026");
+  const [uploadNote, setUploadNote] = useState("");
+
   function speakLangName(code: LanguageCode, nativeLabel: string) {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(nativeLabel);
     u.lang = code;
     window.speechSynthesis.speak(u);
+  }
+
+  function handleSelectMethod(mode: InputMode) {
+    setError(null);
+    if (mode === "voice") {
+      setScreen("voice_flow");
+    } else if (mode === "upload") {
+      setScreen("upload_flow");
+    } else {
+      setScreen(3);
+    }
+  }
+
+  async function toggleVoiceRecord() {
+    setError(null);
+    if (recording && recorderRef.current) {
+      recorderRef.current.stop();
+      setRecording(false);
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new MediaRecorder(stream);
+      recorderRef.current = rec;
+      chunksRef.current = [];
+      rec.ondataavailable = (e) => {
+        if (e.data.size > 0) chunksRef.current.push(e.data);
+      };
+      rec.onstop = async () => {
+        stream.getTracks().forEach((tr) => tr.stop());
+        const blob = new Blob(chunksRef.current, { type: rec.mimeType || "audio/webm" });
+        await runVoiceExtraction(blob);
+      };
+      rec.start(250);
+      setRecording(true);
+    } catch {
+      setError("Microphone permission denied. You can type your work summary below or switch to manual entry.");
+    }
+  }
+
+  async function runVoiceExtraction(blob?: Blob) {
+    setExtracting(true);
+    setError(null);
+    try {
+      const fd = new FormData();
+      if (blob) fd.append("file", blob, "onboarding.webm");
+      if (voiceText.trim()) fd.append("text", voiceText.trim());
+      fd.append("language", language);
+
+      const res = await fetch(`${API_BASE}/api/onboarding/voice-extract`, {
+        method: "POST",
+        body: fd,
+      });
+      if (!res.ok) {
+        const msg = await res.text();
+        throw new Error(msg || "Could not extract details from voice.");
+      }
+      const data = await res.json();
+      if (data.transcript) setVoiceText(data.transcript);
+      const ex = data.extracted || {};
+      setAnswers((prev) => ({
+        ...prev,
+        worker_name: ex.worker_name ?? prev.worker_name ?? "",
+        work_location: ex.workplace ?? prev.work_location ?? "",
+        work_type: ex.occupation ?? prev.work_type ?? "",
+        period_label: ex.month ? `${ex.month} 2026` : prev.period_label,
+        working_days: ex.working_days != null ? String(ex.working_days) : prev.working_days ?? "",
+        daily_wage: ex.daily_wage != null ? String(ex.daily_wage) : prev.daily_wage ?? "",
+        payment_received: ex.payment_received != null ? String(ex.payment_received) : prev.payment_received ?? "",
+        confirmed_advance: ex.advance_received != null ? String(ex.advance_received) : prev.confirmed_advance ?? "",
+        overtime_payment: ex.overtime_payment != null ? String(ex.overtime_payment) : prev.overtime_payment ?? "",
+      }));
+      setMissingAfterVoice(data.missing_fields || []);
+      setScreen(4);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Voice extraction failed.");
+    } finally {
+      setExtracting(false);
+    }
+  }
+
+  async function handleDocumentFirstCreate() {
+    if (!uploadFile) {
+      setError("Please select a photo, screenshot, or PDF first.");
+      return;
+    }
+    setSubmitting(true);
+    setError(null);
+    try {
+      const created = await createPersonalCase({
+        worker_name: uploadWorkerName.trim() || "Worker",
+        worker_language: language,
+        period_label: uploadPeriod.trim() || "December 2026",
+      });
+      const fd = new FormData();
+      fd.append("file", uploadFile);
+      fd.append("source_type", "attendance_register");
+      fd.append("title", uploadFile.name);
+      fd.append("submitted_by", uploadWorkerName.trim() || "Worker");
+      fd.append("language", language);
+      fd.append("manual_note", uploadNote);
+      await submitDocumentEvidence(created.case_id, fd);
+      router.push(`/app/case/${created.case_id}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed. You can still enter details manually.");
+      setSubmitting(false);
+    }
   }
 
   const currentQ = QUESTIONS[qIdx];
@@ -105,9 +230,7 @@ export default function StartOnboardingPage() {
         unknown_fields: unknownFields,
       });
 
-      const targetHash =
-        inputMode === "voice" || inputMode === "upload" ? "#add-records" : "";
-      router.push(`/app/case/${created.case_id}${targetHash}`);
+      router.push(`/app/case/${created.case_id}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not create wage case.");
       setSubmitting(false);
@@ -118,11 +241,10 @@ export default function StartOnboardingPage() {
     <div className="min-h-screen bg-[#FAF8F3] flex flex-col">
       <SiteNav />
       <main className="mx-auto w-full max-w-[760px] flex-1 px-4 py-8 sm:px-6 sm:py-12">
-        {/* Progress Header */}
         <div className="mb-8 flex items-center justify-between text-xs font-bold uppercase tracking-wider text-[#526574]">
-          <span>Step {screen} of 4</span>
+          <span>{t.onboarding.stepOf}</span>
           <Link href="/app/history" className="text-[#102A43] underline">
-            View saved cases
+            {t.onboarding.viewSaved}
           </Link>
         </div>
 
@@ -131,10 +253,10 @@ export default function StartOnboardingPage() {
           <div className="rounded-2xl border border-[#DFE5E8] bg-white p-6 sm:p-8 space-y-6">
             <div>
               <h1 className="text-2xl sm:text-3xl font-extrabold text-[#102A43]">
-                Choose your language
+                {t.onboarding.chooseLanguage}
               </h1>
               <p className="mt-1 text-base text-[#526574]">
-                Select the language you are most comfortable reading and listening in.
+                {t.onboarding.chooseLanguageSub}
               </p>
             </div>
 
@@ -180,97 +302,216 @@ export default function StartOnboardingPage() {
               onClick={() => setScreen(2)}
               className="w-full min-h-[52px] rounded-xl bg-[#F59E32] text-base font-bold text-[#081F33] hover:bg-[#e58e22] flex items-center justify-center gap-2 cursor-pointer"
             >
-              <span>Continue</span>
+              <span>{t.onboarding.continueBtn}</span>
               <ArrowRight className="h-4 w-4" />
             </button>
           </div>
         )}
 
-        {/* Screen 2: Input Method */}
+        {/* Screen 2: Input Method (Opens dedicated workflows!) */}
         {screen === 2 && (
           <div className="rounded-2xl border border-[#DFE5E8] bg-white p-6 sm:p-8 space-y-6">
             <div>
               <h1 className="text-2xl sm:text-3xl font-extrabold text-[#102A43]">
-                How would you like to share your work details?
+                {t.onboarding.chooseMethod}
               </h1>
               <p className="mt-1 text-base text-[#526574]">
-                You can always add voice recordings, register photos, or UPI screenshots next.
+                {t.onboarding.chooseMethodSub}
               </p>
             </div>
 
             <div className="space-y-3">
-              {[
-                {
-                  id: "voice" as const,
-                  icon: Mic,
-                  title: "Speak about my work",
-                  desc: "Record a voice message in your own language.",
-                },
-                {
-                  id: "manual" as const,
-                  icon: PenLine,
-                  title: "Enter details manually",
-                  desc: "Answer one simple question at a time.",
-                },
-                {
-                  id: "upload" as const,
-                  icon: FileText,
-                  title: "Upload my records",
-                  desc: "Start with attendance photos or UPI payment screenshots.",
-                },
-              ].map((m) => {
-                const Icon = m.icon;
-                const active = inputMode === m.id;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => setInputMode(m.id)}
-                    className={`w-full flex items-center gap-4 rounded-xl border p-4 text-left cursor-pointer ${
-                      active
-                        ? "border-[#102A43] bg-[#FAF8F3] ring-2 ring-[#102A43]"
-                        : "border-[#DFE5E8] bg-white"
-                    }`}
-                  >
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#102A43] text-white">
-                      <Icon className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <p className="text-base font-bold text-[#102A43]">{m.title}</p>
-                      <p className="text-sm text-[#526574]">{m.desc}</p>
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            <div className="flex gap-3">
               <button
                 type="button"
-                onClick={() => setScreen(1)}
-                className="min-h-[52px] rounded-xl border border-[#DFE5E8] px-5 text-sm font-semibold text-[#102A43] cursor-pointer"
+                onClick={() => handleSelectMethod("voice")}
+                className="w-full flex items-center gap-4 rounded-xl border border-[#DFE5E8] bg-[#FAF8F3] p-4 text-left hover:border-[#102A43] cursor-pointer"
               >
-                <ArrowLeft className="h-4 w-4 inline mr-1" /> Back
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#F59E32] text-[#081F33]">
+                  <Mic className="h-6 w-6" />
+                </div>
+                <div>
+                  <p className="text-base font-bold text-[#102A43]">{t.onboarding.speakTitle}</p>
+                  <p className="text-sm text-[#526574]">{t.onboarding.speakDesc}</p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectMethod("upload")}
+                className="w-full flex items-center gap-4 rounded-xl border border-[#DFE5E8] bg-[#FAF8F3] p-4 text-left hover:border-[#102A43] cursor-pointer"
+              >
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#087A55] text-white">
+                  <FileText className="h-6 w-6" />
+                </div>
+                <div>
+                  <p className="text-base font-bold text-[#102A43]">{t.onboarding.uploadTitle}</p>
+                  <p className="text-sm text-[#526574]">{t.onboarding.uploadDesc}</p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectMethod("manual")}
+                className="w-full flex items-center gap-4 rounded-xl border border-[#DFE5E8] bg-white p-4 text-left hover:border-[#102A43] cursor-pointer"
+              >
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-[#102A43] text-white">
+                  <PenLine className="h-6 w-6" />
+                </div>
+                <div>
+                  <p className="text-base font-bold text-[#102A43]">{t.onboarding.manualTitle}</p>
+                  <p className="text-sm text-[#526574]">{t.onboarding.manualDesc}</p>
+                </div>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setScreen(1)}
+              className="min-h-[48px] rounded-xl border border-[#DFE5E8] px-5 text-sm font-semibold text-[#102A43] cursor-pointer"
+            >
+              <ArrowLeft className="h-4 w-4 inline mr-1" /> {t.onboarding.backBtn}
+            </button>
+          </div>
+        )}
+
+        {/* Voice-First Dictate + 105B Workflow */}
+        {screen === "voice_flow" && (
+          <div className="rounded-2xl border border-[#DFE5E8] bg-white p-6 sm:p-8 space-y-6">
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#102A43]">
+                {t.onboarding.voicePrompt}
+              </h1>
+              <p className="mt-1 text-sm text-[#526574]">
+                Example: &ldquo;Mera naam Ramesh hai. November mein 26 din kaam kiya. Daily 850 rupaye. 18 hazaar mila.&rdquo;
+              </p>
+            </div>
+
+            <div className="flex flex-col items-center gap-4 rounded-2xl border border-[#DFE5E8] bg-[#FAF8F3] p-6">
+              <button
+                type="button"
+                onClick={toggleVoiceRecord}
+                aria-label={recording ? "Stop voice recording" : "Start voice recording"}
+                className={`flex h-20 w-20 items-center justify-center rounded-full transition-colors cursor-pointer ${
+                  recording ? "bg-[#B42318] text-white animate-pulse" : "bg-[#F59E32] text-[#081F33]"
+                }`}
+              >
+                {recording ? <Square className="h-8 w-8" /> : <Mic className="h-8 w-8" />}
+              </button>
+              <p className="text-sm font-bold text-[#102A43]">
+                {recording ? "Listening… tap to stop" : "Tap microphone to speak"}
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#526574] mb-1.5">
+                Or type / edit what you said
+              </label>
+              <textarea
+                rows={3}
+                value={voiceText}
+                onChange={(e) => setVoiceText(e.target.value)}
+                placeholder="Mera naam Suresh hai. Maine December mein 26 din kaam kiya, daily 850 rupaye..."
+                className="w-full rounded-xl border border-[#DFE5E8] bg-[#FAF8F3] p-3 text-base text-[#142B3C]"
+              />
+            </div>
+
+            {error && <p className="text-sm font-semibold text-[#B42318]">{error}</p>}
+
+            <div className="flex flex-wrap gap-3">
+              <button
+                type="button"
+                onClick={() => setScreen(2)}
+                className="min-h-[48px] rounded-xl border border-[#DFE5E8] px-5 text-sm font-semibold text-[#102A43] cursor-pointer"
+              >
+                {t.onboarding.backBtn}
               </button>
               <button
                 type="button"
-                onClick={() => setScreen(3)}
-                className="flex-1 min-h-[52px] rounded-xl bg-[#F59E32] text-base font-bold text-[#081F33] cursor-pointer"
+                disabled={extracting || !voiceText.trim()}
+                onClick={() => runVoiceExtraction()}
+                className="flex-1 min-h-[48px] rounded-xl bg-[#102A43] px-5 text-base font-bold text-white disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
               >
-                Continue <ArrowRight className="h-4 w-4 inline ml-1" />
+                {extracting ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
+                <span>Extract &amp; review details</span>
               </button>
             </div>
           </div>
         )}
 
-        {/* Screen 3: One Question at a Time */}
+        {/* Document-First Upload Workflow */}
+        {screen === "upload_flow" && (
+          <div className="rounded-2xl border border-[#DFE5E8] bg-white p-6 sm:p-8 space-y-5">
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-[#102A43]">
+                {t.onboarding.uploadTitle}
+              </h1>
+              <p className="mt-1 text-sm text-[#526574]">
+                Upload your attendance register photo, UPI screenshot, or wage PDF directly.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <input
+                type="text"
+                placeholder="Your name (e.g. Suresh)"
+                value={uploadWorkerName}
+                onChange={(e) => setUploadWorkerName(e.target.value)}
+                className="min-h-[48px] rounded-xl border border-[#DFE5E8] bg-[#FAF8F3] px-4 text-base text-[#102A43]"
+              />
+              <input
+                type="text"
+                placeholder="Month (e.g. December 2026)"
+                value={uploadPeriod}
+                onChange={(e) => setUploadPeriod(e.target.value)}
+                className="min-h-[48px] rounded-xl border border-[#DFE5E8] bg-[#FAF8F3] px-4 text-base text-[#102A43]"
+              />
+            </div>
+
+            <input
+              type="file"
+              accept=".jpg,.jpeg,.png,.webp,.pdf"
+              onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)}
+              className="block w-full text-sm text-[#526574] file:mr-4 file:rounded-xl file:border-0 file:bg-[#102A43] file:px-4 file:py-2.5 file:text-sm file:font-semibold file:text-white"
+            />
+
+            <input
+              type="text"
+              placeholder="Optional note (e.g. 26 days, ₹850/day)"
+              value={uploadNote}
+              onChange={(e) => setUploadNote(e.target.value)}
+              className="min-h-[48px] w-full rounded-xl border border-[#DFE5E8] bg-[#FAF8F3] px-4 text-sm text-[#102A43]"
+            />
+
+            {error && <p className="text-sm font-semibold text-[#B42318]">{error}</p>}
+
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setScreen(2)}
+                className="min-h-[48px] rounded-xl border border-[#DFE5E8] px-5 text-sm font-semibold text-[#102A43] cursor-pointer"
+              >
+                {t.onboarding.backBtn}
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={handleDocumentFirstCreate}
+                className="flex-1 min-h-[48px] rounded-xl bg-[#087A55] px-5 text-base font-bold text-white cursor-pointer flex items-center justify-center gap-2"
+              >
+                {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
+                <span>Upload &amp; open wage dashboard</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Screen 3: Manual Step-by-Step */}
         {screen === 3 && (
           <div className="rounded-2xl border border-[#DFE5E8] bg-white p-6 sm:p-8 space-y-6">
             <div className="flex items-center justify-between text-xs font-semibold text-[#526574]">
               <span>
-                Question {qIdx + 1} of {QUESTIONS.length}
+                {qIdx + 1} / {QUESTIONS.length}
               </span>
-              {!currentQ.required && <span>Optional</span>}
             </div>
 
             <h1 className="text-2xl sm:text-3xl font-extrabold text-[#102A43]">
@@ -296,7 +537,7 @@ export default function StartOnboardingPage() {
                 onClick={() => (qIdx > 0 ? setQIdx((i) => i - 1) : setScreen(2))}
                 className="min-h-[48px] rounded-xl border border-[#DFE5E8] px-5 text-sm font-semibold text-[#102A43] cursor-pointer"
               >
-                <ArrowLeft className="h-4 w-4 inline mr-1" /> Back
+                <ArrowLeft className="h-4 w-4 inline mr-1" /> {t.onboarding.backBtn}
               </button>
 
               <button
@@ -304,7 +545,7 @@ export default function StartOnboardingPage() {
                 onClick={() => handleAnswerNext(false)}
                 className="flex-1 min-h-[48px] rounded-xl bg-[#102A43] px-5 text-base font-bold text-white cursor-pointer"
               >
-                Next <ArrowRight className="h-4 w-4 inline ml-1" />
+                {t.onboarding.nextBtn} <ArrowRight className="h-4 w-4 inline ml-1" />
               </button>
             </div>
 
@@ -315,30 +556,35 @@ export default function StartOnboardingPage() {
                   onClick={() => handleAnswerNext(true)}
                   className="text-sm font-semibold text-[#526574] underline cursor-pointer"
                 >
-                  I don&apos;t know
+                  {t.onboarding.dontKnow}
                 </button>
                 <button
                   type="button"
                   onClick={() => handleAnswerNext(true)}
                   className="text-sm font-semibold text-[#526574] underline cursor-pointer"
                 >
-                  Skip for now
+                  {t.onboarding.skipForNow}
                 </button>
               </div>
             )}
           </div>
         )}
 
-        {/* Screen 4: Review Before Creating Case */}
+        {/* Screen 4: Review */}
         {screen === 4 && (
           <div className="rounded-2xl border border-[#DFE5E8] bg-white p-6 sm:p-8 space-y-6">
             <div>
               <h1 className="text-2xl sm:text-3xl font-extrabold text-[#102A43]">
-                Review your details
+                {t.onboarding.reviewTitle}
               </h1>
               <p className="mt-1 text-sm text-[#526574]">
-                Missing or skipped items are kept as unknown—never assumed to be zero.
+                {t.onboarding.reviewSub}
               </p>
+              {missingAfterVoice.length > 0 && (
+                <p className="mt-2 rounded-xl bg-[#F59E32]/15 px-3 py-2 text-xs font-semibold text-[#A84B08]">
+                  Missing from speech: {missingAfterVoice.join(", ")}. Tap any item below to fill it in.
+                </p>
+              )}
             </div>
 
             <div className="divide-y divide-[#DFE5E8] text-sm">
@@ -367,10 +613,10 @@ export default function StartOnboardingPage() {
             <div className="flex gap-3">
               <button
                 type="button"
-                onClick={() => setScreen(3)}
+                onClick={() => setScreen(2)}
                 className="min-h-[52px] rounded-xl border border-[#DFE5E8] px-5 text-sm font-semibold text-[#102A43] cursor-pointer"
               >
-                Back
+                {t.onboarding.backBtn}
               </button>
               <button
                 type="button"
@@ -380,11 +626,11 @@ export default function StartOnboardingPage() {
               >
                 {submitting ? (
                   <>
-                    <Loader2 className="h-5 w-5 animate-spin" /> Creating your ledger…
+                    <Loader2 className="h-5 w-5 animate-spin" /> {t.onboarding.creatingLedger}
                   </>
                 ) : (
                   <>
-                    <Check className="h-5 w-5" /> Open my wage dashboard
+                    <Check className="h-5 w-5" /> {t.onboarding.openDashboard}
                   </>
                 )}
               </button>

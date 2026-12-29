@@ -1,23 +1,26 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { LANGUAGE_OPTIONS, type LanguageCode } from "@/types/audit";
+import type { LanguageCode } from "@/types/audit";
+import { getCapability } from "@/lib/capabilities";
 import { getUICopy, type UIStrings } from "@/lib/i18n";
+import { getDefaultLocaleDict, loadLocaleDict, type LocaleDict } from "@/lib/locales";
 
 interface LanguageContextValue {
   language: LanguageCode;
   setLanguage: (lang: LanguageCode) => void;
   copy: UIStrings;
+  t: LocaleDict;
   isRtl: boolean;
+  localeReady: boolean;
 }
 
 const LanguageContext = createContext<LanguageContextValue | null>(null);
 const STORAGE_KEY = "mehnat_preferred_language";
-
 const loadedFonts = new Set<string>();
 
 function ensureIndicFontLoaded(fontFamily?: string) {
-  if (!fontFamily || typeof document === "undefined") return;
+  if (!fontFamily || fontFamily === "Inter" || typeof document === "undefined") return;
   document.documentElement.style.setProperty("--font-indic", `"${fontFamily}"`);
   if (loadedFonts.has(fontFamily)) return;
   loadedFonts.add(fontFamily);
@@ -31,35 +34,42 @@ function ensureIndicFontLoaded(fontFamily?: string) {
 
 export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [language, setLanguageState] = useState<LanguageCode>("hi-IN");
+  const [t, setT] = useState<LocaleDict>(getDefaultLocaleDict);
+  const [localeReady, setLocaleReady] = useState(false);
 
   useEffect(() => {
+    let initial: LanguageCode = "hi-IN";
     try {
       const saved = window.localStorage.getItem(STORAGE_KEY) as LanguageCode | null;
-      if (saved && LANGUAGE_OPTIONS.some((o) => o.code === saved)) {
-        setLanguageState(saved);
-      }
+      if (saved) initial = saved;
     } catch {
       // ignore storage errors
     }
+    setLanguageState(initial);
+    loadLocaleDict(initial).then((dict) => {
+      setT(dict);
+      setLocaleReady(true);
+    });
   }, []);
 
-  const meta = LANGUAGE_OPTIONS.find((o) => o.code === language);
-  const isRtl = Boolean(meta?.rtl);
+  const cap = getCapability(language);
+  const isRtl = cap.direction === "rtl";
 
   useEffect(() => {
     if (typeof document === "undefined") return;
-    document.documentElement.lang = language.split("-")[0];
-    document.documentElement.dir = isRtl ? "rtl" : "ltr";
-    ensureIndicFontLoaded(meta?.fontFamily);
-  }, [language, isRtl, meta?.fontFamily]);
+    document.documentElement.lang = cap.browserLocale;
+    document.documentElement.dir = cap.direction;
+    ensureIndicFontLoaded(cap.fontFamily);
+  }, [cap]);
 
   const setLanguage = (lang: LanguageCode) => {
     setLanguageState(lang);
     try {
       window.localStorage.setItem(STORAGE_KEY, lang);
     } catch {
-      // ignore storage errors
+      // ignore
     }
+    loadLocaleDict(lang).then((dict) => setT(dict));
   };
 
   return (
@@ -68,7 +78,9 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
         language,
         setLanguage,
         copy: getUICopy(language),
+        t,
         isRtl,
+        localeReady,
       }}
     >
       {children}
@@ -83,7 +95,9 @@ export function useLanguage(): LanguageContextValue {
       language: "hi-IN",
       setLanguage: () => {},
       copy: getUICopy("hi-IN"),
+      t: getDefaultLocaleDict(),
       isRtl: false,
+      localeReady: true,
     };
   }
   return ctx;

@@ -8,7 +8,7 @@ import { useLanguage } from "./LanguageProvider";
 import { LANGUAGE_OPTIONS, type LanguageCode } from "@/types/audit";
 
 export function SiteNav() {
-  const { language, setLanguage } = useLanguage();
+  const { language, setLanguage, t } = useLanguage();
   const [scrolled, setScrolled] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
@@ -19,12 +19,11 @@ export function SiteNav() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  const isHi = language === "hi-IN";
   const links = [
-    { href: "/how-it-works", label: isHi ? "कैसे काम करता है" : "How it works" },
-    { href: "/#calculator", label: isHi ? "वेतन कैलकुलेटर" : "Features" },
-    { href: "/#languages", label: isHi ? "भाषाएँ" : "Languages" },
-    { href: "/privacy", label: isHi ? "गोपनीयता" : "About" },
+    { href: "/how-it-works", label: t.nav.howItWorks },
+    { href: "/#calculator", label: t.nav.features },
+    { href: "/#languages", label: t.nav.languages },
+    { href: "/privacy", label: t.nav.about },
   ];
 
   return (
@@ -75,14 +74,14 @@ export function SiteNav() {
             href="/demo"
             className="hidden sm:inline-flex min-h-[44px] items-center justify-center rounded-xl border border-[#DFE5E8] bg-white px-4 text-sm font-semibold text-[#102A43] hover:bg-[#FAF8F3] transition-colors"
           >
-            {isHi ? "डेमो देखें" : "Try demo"}
+            {t.nav.tryDemo}
           </Link>
 
           <Link
             href="/start"
             className="hidden sm:inline-flex min-h-[44px] items-center justify-center rounded-xl bg-[#F59E32] px-5 text-sm font-bold text-[#081F33] hover:bg-[#e58e22] transition-colors"
           >
-            {isHi ? "अपना हिसाब जांचें" : "Check my wages"}
+            {t.nav.checkMyWages}
           </Link>
 
           <button
@@ -116,14 +115,14 @@ export function SiteNav() {
               onClick={() => setDrawerOpen(false)}
               className="flex min-h-[48px] items-center justify-center rounded-xl border border-[#DFE5E8] bg-[#FAF8F3] text-base font-semibold text-[#102A43]"
             >
-              {isHi ? "इंटरैक्टिव डेमो देखें" : "Try interactive demo"}
+              {t.nav.tryInteractiveDemo}
             </Link>
             <Link
               href="/start"
               onClick={() => setDrawerOpen(false)}
               className="flex min-h-[48px] items-center justify-center rounded-xl bg-[#F59E32] text-base font-bold text-[#081F33]"
             >
-              {isHi ? "अपना हिसाब जांचें" : "Check my wages"}
+              {t.nav.checkMyWages}
             </Link>
           </div>
         </div>

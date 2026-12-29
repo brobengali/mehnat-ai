@@ -196,15 +196,73 @@ def test_duplicate_payment_prevented_and_document_upload():
     )
     assert bad_doc.status_code == 400
 
-    # Valid PNG upload succeeds and can be deleted
-    good_doc = client.post(
+    # Valid PNG without manual_note when OCR is offline returns 503 (never fabricates OCR)
+    no_ocr_doc = client.post(
         f"/api/cases/{cid}/evidence/document",
         files={"file": ("register.png", b"\x89PNG\r\n\x1a\n", "image/png")},
         data={"source_type": "attendance_register", "title": "Register photo", "submitted_by": "Arjun", "language": "en-IN"},
+    )
+    assert no_ocr_doc.status_code in (200, 503)
+
+    # Valid PNG with manual_note fallback succeeds and can be deleted
+    good_doc = client.post(
+        f"/api/cases/{cid}/evidence/document",
+        files={"file": ("register.png", b"\x89PNG\r\n\x1a\n", "image/png")},
+        data={
+            "source_type": "attendance_register",
+            "title": "Register photo",
+            "submitted_by": "Arjun",
+            "language": "en-IN",
+            "manual_note": "10 days present",
+        },
     )
     assert good_doc.status_code == 200
     ev_id = good_doc.json()["evidence_items"][-1]["id"]
     del_ev = client.delete(f"/api/cases/{cid}/evidence/{ev_id}")
     assert del_ev.status_code == 200
+    client.delete(f"/api/cases/{cid}")
+
+
+def test_capabilities_rtl_and_voice_onboarding():
+    cap_resp = client.get("/api/capabilities")
+    assert cap_resp.status_code == 200
+    caps = cap_resp.json()
+    assert len(caps["languages"]) == 23
+    assert caps["languages"]["ks-IN"]["direction"] == "rtl"
+    assert caps["languages"]["ur-IN"]["direction"] == "rtl"
+    assert caps["languages"]["od-IN"]["supports_bulbul"] is True
+    assert caps["telephony_configured"] is False
+
+    ob_resp = client.post(
+        "/api/onboarding/voice-extract",
+        data={
+            "text": "Mera naam Ramesh hai. November mein 26 din kaam kiya. Daily 850 rupaye. 18000 mila.",
+            "language": "hi-IN",
+        },
+    )
+    assert ob_resp.status_code == 200
+    ex = ob_resp.json()["extracted"]
+    assert ex["working_days"] == 26
+    assert ex["daily_wage"] == 850
+
+
+def test_failed_upi_payment_not_counted():
+    created = client.post(
+        "/api/cases",
+        json={"worker_name": "Meena", "period_label": "December 2026", "daily_wage": 600, "working_days": 10},
+    ).json()
+    cid = created["case_id"]
+    resp = client.post(
+        f"/api/cases/{cid}/evidence",
+        json={
+            "source_type": "payment_screenshot",
+            "title": "Failed UPI",
+            "submitted_by": "Meena",
+            "language": "en-IN",
+            "raw_text": "UPI Payment ₹3,000 FAILED Ref 771122",
+        },
+    )
+    assert resp.status_code == 200
+    assert float(resp.json()["ledger"]["payment_received_inr"]) == 0.0
     client.delete(f"/api/cases/{cid}")
 

@@ -76,7 +76,9 @@ export function WorkerDashboard({
   sessionId,
   onRestartDemo,
 }: Props) {
-  const { language, setLanguage, copy } = useLanguage();
+  const { language, setLanguage, copy, t } = useLanguage();
+  const [techOpen, setTechOpen] = useState(false);
+  const [techCalls, setTechCalls] = useState<Array<{ product: string; model: string; endpoint: string; language: string; latency_ms: number; status: string }>>([]);
   const [auditCase, setAuditCase] = useState<AuditCase>(initialCase);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [detailsOpen, setDetailsOpen] = useState(false);
@@ -379,9 +381,12 @@ export function WorkerDashboard({
         <section className="rounded-2xl border border-[#102A43]/15 bg-white p-6 sm:p-8 space-y-6">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <span className="text-sm font-semibold text-[#526574]">
-              {ledger.status === "finalized"
-                ? copy.financial.confirmedOutstanding
-                : copy.financial.estimatedOutstanding}
+              {ledger.calculation_status === "insufficient_information" ||
+              ledger.outstanding_amount_inr === null
+                ? t.dashboard.insufficientBalance
+                : ledger.status === "finalized"
+                  ? t.dashboard.confirmedBalance
+                  : t.dashboard.estimatedBalance}
             </span>
             <span
               className={`self-start rounded-full px-3 py-1 text-xs font-bold ${
@@ -396,9 +401,19 @@ export function WorkerDashboard({
             </span>
           </div>
 
-          <div className="text-5xl sm:text-6xl font-extrabold tracking-tight text-[#102A43] tabular-nums">
-            {formatInr(Number(ledger.outstanding_amount_inr))}
-          </div>
+          {ledger.calculation_status === "insufficient_information" ||
+          ledger.outstanding_amount_inr === null ? (
+            <div className="rounded-2xl border border-[#F59E32]/40 bg-[#FAF8F3] p-5">
+              <p className="text-lg font-bold text-[#A84B08]">{t.dashboard.insufficientBalance}</p>
+              <p className="text-sm text-[#526574] mt-1">
+                Missing required: {(ledger.missing_required_fields || ["daily_wage", "working_days"]).join(", ")}
+              </p>
+            </div>
+          ) : (
+            <div className="text-5xl sm:text-6xl font-extrabold tracking-tight text-[#102A43] tabular-nums">
+              {formatInr(Number(ledger.outstanding_amount_inr))}
+            </div>
+          )}
 
           {/* 3 Large Primary Actions */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -415,7 +430,7 @@ export function WorkerDashboard({
               ) : (
                 <Volume2 className="h-5 w-5" />
               )}
-              <span>{audioState === "playing" ? copy.voice.stopBtn : copy.voice.listenBtn}</span>
+              <span>{audioState === "playing" ? t.dashboard.stopBtn : t.dashboard.listenBtn}</span>
             </button>
 
             <a
@@ -423,7 +438,7 @@ export function WorkerDashboard({
               className="flex min-h-[52px] items-center justify-center gap-2 rounded-xl border border-[#DFE5E8] bg-[#FAF8F3] px-4 text-sm sm:text-base font-bold text-[#102A43] hover:bg-white"
             >
               <Scale className="h-5 w-5 text-[#A84B08]" />
-              <span>Review attendance</span>
+              <span>{t.dashboard.reviewAttendance}</span>
             </a>
 
             <button
@@ -432,7 +447,7 @@ export function WorkerDashboard({
               className="flex min-h-[52px] items-center justify-center gap-2 rounded-xl border border-[#DFE5E8] bg-[#FAF8F3] px-4 text-sm sm:text-base font-bold text-[#102A43] hover:bg-white cursor-pointer"
             >
               <PlusCircle className="h-5 w-5 text-[#087A55]" />
-              <span>Add payment / record</span>
+              <span>{t.dashboard.addRecord}</span>
             </button>
           </div>
 
@@ -447,27 +462,29 @@ export function WorkerDashboard({
           {/* Simple 4-line Summary */}
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 border-t border-[#DFE5E8] pt-5 tabular-nums">
             <div>
-              <p className="text-xs font-medium text-[#526574]">{copy.financial.totalEarnings}</p>
+              <p className="text-xs font-medium text-[#526574]">{t.dashboard.totalEarnings}</p>
               <p className="mt-0.5 text-lg font-bold text-[#102A43]">
                 {formatInr(Number(ledger.total_expected_inr))}
               </p>
             </div>
             <div>
-              <p className="text-xs font-medium text-[#526574]">{copy.financial.paymentReceived}</p>
+              <p className="text-xs font-medium text-[#526574]">{t.dashboard.amountReceived}</p>
               <p className="mt-0.5 text-lg font-bold text-[#087A55]">
                 {formatInr(Number(ledger.payment_received_inr))}
               </p>
             </div>
             <div>
-              <p className="text-xs font-medium text-[#526574]">{copy.financial.advanceDeducted}</p>
+              <p className="text-xs font-medium text-[#526574]">{t.dashboard.advance}</p>
               <p className="mt-0.5 text-lg font-bold text-[#102A43]">
                 {formatInr(Number(ledger.confirmed_advance_inr))}
               </p>
             </div>
             <div>
-              <p className="text-xs font-medium text-[#526574]">{copy.financial.remainingBalance}</p>
+              <p className="text-xs font-medium text-[#526574]">{t.dashboard.remainingBalance}</p>
               <p className="mt-0.5 text-lg font-extrabold text-[#A84B08]">
-                {formatInr(Number(ledger.outstanding_amount_inr))}
+                {ledger.outstanding_amount_inr === null
+                  ? "—"
+                  : formatInr(Number(ledger.outstanding_amount_inr))}
               </p>
             </div>
           </div>
@@ -479,7 +496,7 @@ export function WorkerDashboard({
               onClick={() => setDetailsOpen((v) => !v)}
               className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#102A43] hover:text-[#A84B08] cursor-pointer"
             >
-              <span>{detailsOpen ? "Hide detailed records" : "View detailed calculation & records"}</span>
+              <span>{detailsOpen ? t.dashboard.hideDetails : t.dashboard.viewDetails}</span>
               {detailsOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
             </button>
 
@@ -757,6 +774,46 @@ export function WorkerDashboard({
             </div>
           )}
         </section>
+        {/* Collapsible Technical Panel for Judges */}
+        <section className="rounded-2xl border border-[#DFE5E8] bg-white p-5 print:hidden">
+          <button
+            type="button"
+            onClick={() => {
+              const next = !techOpen;
+              setTechOpen(next);
+              if (next) {
+                const base = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") ?? (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "");
+                fetch(`${base}/api/cases/${encodeURIComponent(auditCase.case_id)}/telemetry`)
+                  .then((r) => r.json())
+                  .then((d) => setTechCalls(d.calls || []))
+                  .catch(() => {});
+              }
+            }}
+            className="w-full flex items-center justify-between text-sm font-bold text-[#102A43] cursor-pointer"
+          >
+            <span>Technical Audit Log (Sarvam AI Services &amp; Provider Status)</span>
+            {techOpen ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </button>
+          {techOpen && (
+            <div className="mt-4 space-y-2 text-xs text-[#526574]">
+              <p>
+                Provider mode: <strong className="text-[#102A43]">{auditCase.sarvam_mode === "live" ? "Live Sarvam API" : "Offline / Demo Fallback"}</strong>
+              </p>
+              {techCalls.length === 0 ? (
+                <p>No live API calls recorded in this session yet (trigger audio, document upload, or Prism triage to inspect live latency).</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {techCalls.map((c, i) => (
+                    <div key={i} className="rounded-lg border border-[#DFE5E8] bg-[#FAF8F3] px-3 py-2 flex justify-between">
+                      <span><strong>{c.product}</strong> ({c.model}) • {c.endpoint} [{c.language}]</span>
+                      <span className="tabular-nums">{c.latency_ms}ms • {c.status}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
       </main>
 
       {/* WhatsApp Explicit Confirmation Modal */}
@@ -810,19 +867,19 @@ export function WorkerDashboard({
         <div className="grid grid-cols-4 h-16">
           <Link href="/" className="flex flex-col items-center justify-center gap-1 text-xs font-medium text-[#526574]">
             <Home className="h-5 w-5" />
-            <span>Home</span>
+            <span>{t.dashboard.home}</span>
           </Link>
           <a href="#add-records" className="flex flex-col items-center justify-center gap-1 text-xs font-medium text-[#102A43]">
             <PlusCircle className="h-5 w-5" />
-            <span>Add records</span>
+            <span>{t.dashboard.addRecords}</span>
           </a>
           <Link href="/app/history" className="flex flex-col items-center justify-center gap-1 text-xs font-medium text-[#526574]">
             <History className="h-5 w-5" />
-            <span>History</span>
+            <span>{t.dashboard.history}</span>
           </Link>
           <Link href="/help" className="flex flex-col items-center justify-center gap-1 text-xs font-medium text-[#526574]">
             <HelpCircle className="h-5 w-5" />
-            <span>Help</span>
+            <span>{t.dashboard.help}</span>
           </Link>
         </div>
       </nav>

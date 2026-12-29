@@ -3,6 +3,8 @@
 import React, { useState } from "react";
 import { Volume2, Square } from "lucide-react";
 import { LANGUAGE_OPTIONS, type LanguageCode } from "@/types/audit";
+import { useLanguage } from "@/components/LanguageProvider";
+import { getCapability } from "@/lib/capabilities";
 
 const SAMPLES: Record<string, string> = {
   "hi-IN": "आपकी मेहनत का सही हिसाब।",
@@ -21,9 +23,11 @@ const SAMPLES: Record<string, string> = {
 };
 
 export function MultilingualSection() {
+  const { t } = useLanguage();
   const [previewLang, setPreviewLang] = useState<LanguageCode>("hi-IN");
   const [speaking, setSpeaking] = useState(false);
 
+  const previewCap = getCapability(previewLang);
   const previewMeta = LANGUAGE_OPTIONS.find((l) => l.code === previewLang);
   const sampleSentence = SAMPLES[previewLang] ?? SAMPLES["en-IN"];
 
@@ -49,14 +53,10 @@ export function MultilingualSection() {
       <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8 space-y-12">
         <div className="max-w-2xl space-y-3">
           <span className="inline-block rounded-full border border-[#DFE5E8] bg-white px-3 py-1 text-xs font-semibold uppercase tracking-wider text-[#526574]">
-            22 Scheduled Indian Languages + English
+            {t.multilingual.badge}
           </span>
           <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-[#102A43] leading-[1.12]">
-            Your language.
-            <br />
-            Your wages.
-            <br />
-            Your understanding.
+            {t.multilingual.headline}
           </h2>
         </div>
 
@@ -92,7 +92,7 @@ export function MultilingualSection() {
             </div>
 
             <div
-              dir={previewMeta?.rtl ? "rtl" : "ltr"}
+              dir={previewCap.direction}
               className="rounded-2xl border border-[#DFE5E8] bg-[#FAF8F3] p-6 space-y-4"
             >
               <p className="text-xs font-semibold uppercase tracking-wider text-[#526574]">
@@ -110,19 +110,19 @@ export function MultilingualSection() {
                   {speaking ? (
                     <>
                       <Square className="h-4 w-4" />
-                      Stop preview
+                      {t.multilingual.stopPreview}
                     </>
                   ) : (
                     <>
                       <Volume2 className="h-4 w-4" />
-                      Listen preview
+                      {t.multilingual.listenPreview}
                     </>
                   )}
                 </button>
                 <span className="text-xs text-[#526574]">
-                  {previewMeta?.ttsSupported
-                    ? "Sarvam Bulbul v3 voice supported"
-                    : "Native UI & translation supported (browser voice fallback)"}
+                  {previewCap.supportsBulbul
+                    ? t.multilingual.bulbulSupported
+                    : t.multilingual.browserFallback}
                 </span>
               </div>
             </div>
@@ -131,7 +131,7 @@ export function MultilingualSection() {
           {/* Honest Capability Matrix */}
           <div className="lg:col-span-5 rounded-2xl border border-[#DFE5E8] bg-white p-6 sm:p-8 space-y-4">
             <h3 className="text-lg font-bold text-[#102A43]">
-              Language Capabilities Breakdown
+              {t.multilingual.capabilitiesTitle}
             </h3>
             <p className="text-sm text-[#526574]">
               We clearly distinguish what each AI layer supports so you know

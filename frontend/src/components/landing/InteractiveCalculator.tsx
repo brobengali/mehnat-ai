@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { Calculator, ChevronDown, ChevronUp, Info } from "lucide-react";
+import { useLanguage } from "@/components/LanguageProvider";
 
 function formatInr(val: number): string {
   const abs = Math.abs(val);
@@ -12,6 +13,7 @@ function formatInr(val: number): string {
 }
 
 export function InteractiveCalculator() {
+  const { t } = useLanguage();
   const [daysInput, setDaysInput] = useState("26");
   const [wageInput, setWageInput] = useState("850");
   const [overtimeInput, setOvertimeInput] = useState("2400");
@@ -24,6 +26,10 @@ export function InteractiveCalculator() {
     return Number.isFinite(n) && n >= 0 ? n : 0;
   };
 
+  const missingDays = daysInput.trim() === "";
+  const missingWage = wageInput.trim() === "";
+  const insufficientInfo = missingDays || missingWage;
+
   const days = Math.min(31, parseSafe(daysInput));
   const wage = parseSafe(wageInput);
   const overtime = parseSafe(overtimeInput);
@@ -34,10 +40,10 @@ export function InteractiveCalculator() {
   const daysWarning =
     daysInput !== "" && (!Number.isFinite(rawDays) || rawDays < 0 || rawDays > 31);
 
-  const regular = Math.round(days * wage * 100) / 100;
-  const totalEarnings = Math.round((regular + overtime) * 100) / 100;
-  const balance = Math.round((totalEarnings - paid - advance) * 100) / 100;
-  const isOverpaid = balance < 0;
+  const regular = insufficientInfo ? 0 : Math.round(days * wage * 100) / 100;
+  const totalEarnings = insufficientInfo ? 0 : Math.round((regular + overtime) * 100) / 100;
+  const balance = insufficientInfo ? 0 : Math.round((totalEarnings - paid - advance) * 100) / 100;
+  const isOverpaid = !insufficientInfo && balance < 0;
 
   const scenarios = [
     { days: "22", label: "22 days → ₹1,100" },
@@ -51,14 +57,13 @@ export function InteractiveCalculator() {
         <div className="max-w-2xl space-y-3 mb-10">
           <div className="inline-flex items-center gap-2 rounded-full border border-[#DFE5E8] bg-white px-3 py-1 text-xs font-semibold uppercase tracking-wider text-[#526574]">
             <Calculator className="h-3.5 w-3.5 text-[#A84B08]" aria-hidden="true" />
-            Try It Now • No Account Required
+            {t.calculator.badge}
           </div>
           <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-[#102A43]">
-            Estimate your wage balance in seconds
+            {t.calculator.headline}
           </h2>
           <p className="text-base sm:text-lg text-[#526574]">
-            Enter your working days, daily rate, payments, and advances—or test
-            the three attendance scenarios from Ramesh&apos;s case.
+            {t.calculator.subcopy}
           </p>
         </div>
 
@@ -67,7 +72,7 @@ export function InteractiveCalculator() {
           <div className="lg:col-span-7 rounded-2xl border border-[#DFE5E8] bg-white p-6 sm:p-8 space-y-6">
             <div>
               <span className="block text-xs font-semibold uppercase tracking-wider text-[#526574] mb-2.5">
-                Example Scenarios (₹850/day, ₹2,400 OT, ₹18,000 paid, ₹2,000 adv)
+                {t.calculator.scenariosLabel}
               </span>
               <div className="flex flex-wrap gap-2">
                 {scenarios.map((s) => {
@@ -99,7 +104,7 @@ export function InteractiveCalculator() {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="calc-days" className="block text-sm font-semibold text-[#142B3C] mb-1.5">
-                  Working days
+                  {t.calculator.workingDays}
                 </label>
                 <input
                   id="calc-days"
@@ -114,14 +119,14 @@ export function InteractiveCalculator() {
                 />
                 {daysWarning && (
                   <p className="mt-1 text-xs font-medium text-[#B42318]">
-                    Enter between 0 and 31 days for a monthly calculation.
+                    {t.calculator.daysWarning}
                   </p>
                 )}
               </div>
 
               <div>
                 <label htmlFor="calc-wage" className="block text-sm font-semibold text-[#142B3C] mb-1.5">
-                  Daily wage (₹)
+                  {t.calculator.dailyWage}
                 </label>
                 <input
                   id="calc-wage"
@@ -136,7 +141,7 @@ export function InteractiveCalculator() {
 
               <div>
                 <label htmlFor="calc-ot" className="block text-sm font-semibold text-[#142B3C] mb-1.5">
-                  Overtime payment (₹)
+                  {t.calculator.overtime}
                 </label>
                 <input
                   id="calc-ot"
@@ -151,7 +156,7 @@ export function InteractiveCalculator() {
 
               <div>
                 <label htmlFor="calc-paid" className="block text-sm font-semibold text-[#142B3C] mb-1.5">
-                  Payments already received (₹)
+                  {t.calculator.paymentsReceived}
                 </label>
                 <input
                   id="calc-paid"
@@ -166,7 +171,7 @@ export function InteractiveCalculator() {
 
               <div className="sm:col-span-2">
                 <label htmlFor="calc-adv" className="block text-sm font-semibold text-[#142B3C] mb-1.5">
-                  Advance received separately (₹)
+                  {t.calculator.advance}
                 </label>
                 <input
                   id="calc-adv"
@@ -178,7 +183,7 @@ export function InteractiveCalculator() {
                   className="min-h-[48px] w-full rounded-xl border border-[#DFE5E8] bg-white px-4 text-base font-semibold text-[#102A43] tabular-nums focus:border-[#102A43] focus:outline-none"
                 />
                 <p className="mt-1 text-xs text-[#526574]">
-                  Only enter advances not already included in &ldquo;Payments already received&rdquo; to avoid double counting.
+                  {t.calculator.advanceHint}
                 </p>
               </div>
             </div>
@@ -189,33 +194,44 @@ export function InteractiveCalculator() {
             <div className="space-y-5">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wider text-[#526574]">
-                  Estimated Summary
+                  {t.calculator.summaryTitle}
                 </span>
                 <span className="rounded-full border border-[#DFE5E8] bg-[#FAF8F3] px-2.5 py-0.5 text-xs font-medium text-[#526574]">
-                  Estimate only
+                  {t.calculator.estimateOnly}
                 </span>
               </div>
 
-              <div className={`rounded-2xl p-5 ${isOverpaid ? "bg-[#E8F7EF]" : "bg-[#FAF8F3] border border-[#DFE5E8]"}`}>
-                <p className="text-sm font-medium text-[#526574]">
-                  {isOverpaid ? "Overpaid by" : "Estimated outstanding"}
-                </p>
-                <p className={`mt-1 text-4xl sm:text-5xl font-extrabold tabular-nums ${isOverpaid ? "text-[#087A55]" : "text-[#102A43]"}`}>
-                  {formatInr(isOverpaid ? Math.abs(balance) : balance)}
-                </p>
-              </div>
+              {insufficientInfo ? (
+                <div className="rounded-2xl border border-[#F59E32]/40 bg-[#FAF8F3] p-5 space-y-1">
+                  <p className="text-sm font-bold text-[#A84B08]">
+                    {t.calculator.insufficientTitle}
+                  </p>
+                  <p className="text-sm text-[#526574]">
+                    {t.calculator.insufficientBody}
+                  </p>
+                </div>
+              ) : (
+                <div className={`rounded-2xl p-5 ${isOverpaid ? "bg-[#E8F7EF]" : "bg-[#FAF8F3] border border-[#DFE5E8]"}`}>
+                  <p className="text-sm font-medium text-[#526574]">
+                    {isOverpaid ? t.calculator.potentialOverpayment : t.calculator.estimatedOutstanding}
+                  </p>
+                  <p className={`mt-1 text-4xl sm:text-5xl font-extrabold tabular-nums ${isOverpaid ? "text-[#087A55]" : "text-[#102A43]"}`}>
+                    {formatInr(isOverpaid ? Math.abs(balance) : balance)}
+                  </p>
+                </div>
+              )}
 
               <div className="space-y-3 text-base tabular-nums">
                 <div className="flex justify-between border-b border-[#DFE5E8] pb-2">
-                  <span className="text-[#526574]">Total earnings</span>
+                  <span className="text-[#526574]">{t.calculator.totalEarnings}</span>
                   <span className="font-semibold text-[#102A43]">{formatInr(totalEarnings)}</span>
                 </div>
                 <div className="flex justify-between border-b border-[#DFE5E8] pb-2">
-                  <span className="text-[#526574]">Payments received</span>
+                  <span className="text-[#526574]">{t.calculator.paidLabel}</span>
                   <span className="font-semibold text-[#087A55]">− {formatInr(paid)}</span>
                 </div>
                 <div className="flex justify-between border-b border-[#DFE5E8] pb-2">
-                  <span className="text-[#526574]">Advance</span>
+                  <span className="text-[#526574]">{t.calculator.advanceLabel}</span>
                   <span className="font-semibold text-[#102A43]">− {formatInr(advance)}</span>
                 </div>
               </div>
@@ -226,7 +242,7 @@ export function InteractiveCalculator() {
                 className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#102A43] hover:text-[#A84B08] cursor-pointer"
               >
                 <Info className="h-4 w-4" aria-hidden="true" />
-                <span>How was this calculated?</span>
+                <span>{t.calculator.howCalculated}</span>
                 {showFormula ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
               </button>
 
@@ -245,8 +261,7 @@ export function InteractiveCalculator() {
             </div>
 
             <p className="text-xs text-[#526574] leading-relaxed">
-              This calculator provides an estimate based solely on the numbers you
-              enter and is not a legally verified entitlement.
+              {t.calculator.disclaimer}
             </p>
           </div>
         </div>

@@ -2,33 +2,36 @@
 
 import React from "react";
 import { AudioLines, BookOpenCheck, HelpCircle, Mic } from "lucide-react";
+import { useLanguage } from "@/components/LanguageProvider";
 
 export function HumanStorySection() {
+  const { t } = useLanguage();
+
   const sources = [
     {
       icon: AudioLines,
-      badge: "Kannada Voice Note",
-      actor: "Contractor's message",
-      claim: "“You worked 22 days.”",
-      detail: "Sent on WhatsApp in Kannada at the end of the month.",
+      badge: t.story.source1Badge,
+      actor: t.story.source1Actor,
+      claim: t.story.source1Claim,
+      detail: t.story.source1Detail,
       accent: "border-[#DFE5E8] bg-white",
       badgeStyle: "bg-[#FAF8F3] text-[#526574] border-[#DFE5E8]",
     },
     {
       icon: BookOpenCheck,
-      badge: "Handwritten Register",
-      actor: "Site attendance book",
-      claim: "“26 days present.”",
-      detail: "Paper register photographed by the worker at the site.",
+      badge: t.story.source2Badge,
+      actor: t.story.source2Actor,
+      claim: t.story.source2Claim,
+      detail: t.story.source2Detail,
       accent: "border-[#F59E32] bg-[#FAF8F3]",
       badgeStyle: "bg-[#F59E32]/20 text-[#A84B08] border-[#F59E32]/40",
     },
     {
       icon: Mic,
-      badge: "Hindi Voice Note",
-      actor: "Worker's recording",
-      claim: "“I worked 28 days.”",
-      detail: "Recorded by Ramesh in Hindi, recalling two extra Sunday shifts.",
+      badge: t.story.source3Badge,
+      actor: t.story.source3Actor,
+      claim: t.story.source3Claim,
+      detail: t.story.source3Detail,
       accent: "border-[#DFE5E8] bg-white",
       badgeStyle: "bg-[#FAF8F3] text-[#526574] border-[#DFE5E8]",
     },
@@ -39,17 +42,12 @@ export function HumanStorySection() {
       <div className="mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl space-y-3">
           <span className="inline-block rounded-full border border-[#DFE5E8] bg-[#FAF8F3] px-3 py-1 text-xs font-semibold uppercase tracking-wider text-[#526574]">
-            Illustrative Scenario • Ramesh Kumar, Gaya → Bengaluru
+            {t.story.badge}
           </span>
           <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-[#102A43] leading-[1.12]">
-            One month of work.
-            <br />
-            Three different stories.
+            {t.story.headline}
           </h2>
-          <p className="text-lg text-[#526574]">
-            When records exist across different languages, paper notebooks, and
-            payment screenshots, numbers disagree—and workers often lose out.
-          </p>
+          <p className="text-lg text-[#526574]">{t.story.subcopy}</p>
         </div>
 
         <div className="mt-12 grid grid-cols-1 gap-6 md:grid-cols-3">
@@ -90,11 +88,9 @@ export function HumanStorySection() {
           <div className="flex items-start gap-3.5">
             <HelpCircle className="h-6 w-6 text-[#F59E32] shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <h3 className="text-xl font-bold">Which record is correct?</h3>
+              <h3 className="text-xl font-bold">{t.story.questionTitle}</h3>
               <p className="mt-1 text-sm sm:text-base text-[#CBD5E1] max-w-2xl">
-                Mehnat AI never guesses behind your back. It highlights
-                conflicting records, shows how each choice affects your pay, and
-                asks you to confirm before finalizing your statement.
+                {t.story.questionBody}
               </p>
             </div>
           </div>

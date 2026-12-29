@@ -6,8 +6,7 @@ import { ArrowRight, Mic, Play } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 
 export function HeroSection() {
-  const { language } = useLanguage();
-  const isHi = language === "hi-IN";
+  const { t } = useLanguage();
 
   return (
     <section className="relative overflow-hidden border-b border-[#DFE5E8] bg-[#FAF8F3]">
@@ -17,31 +16,17 @@ export function HeroSection() {
           <div className="lg:col-span-7 space-y-6">
             <div className="inline-flex items-center gap-2 rounded-full border border-[#DFE5E8] bg-white px-3.5 py-1.5 text-sm font-medium text-[#526574]">
               <Mic className="h-4 w-4 text-[#A84B08]" aria-hidden="true" />
-              <span>
-                {isHi
-                  ? "अपनी भाषा में बोलें। अपनी मेहनत का हिसाब समझें।"
-                  : "Speak in your language. Understand your wages."}
-              </span>
+              <span>{t.hero.pill}</span>
             </div>
 
-            {isHi ? (
-              <h1 className="text-[38px] sm:text-[54px] lg:text-[68px] font-extrabold leading-[1.1] tracking-tight text-[#102A43]">
-                क्या आपको अपनी{" "}
-                <span className="editorial-highlight">मेहनत</span> का पूरा पैसा
-                मिला?
-              </h1>
-            ) : (
-              <h1 className="text-[38px] sm:text-[56px] lg:text-[74px] font-extrabold leading-[1.06] tracking-tight text-[#102A43]">
-                Did you get paid for{" "}
-                <span className="editorial-highlight">every day</span> you
-                worked?
-              </h1>
-            )}
+            <h1 className="text-[38px] sm:text-[54px] lg:text-[72px] font-extrabold leading-[1.08] tracking-tight text-[#102A43]">
+              {t.hero.headlineBefore}
+              <span className="editorial-highlight">{t.hero.headlineHighlight}</span>
+              {t.hero.headlineAfter}
+            </h1>
 
             <p className="max-w-xl text-[17px] sm:text-[19px] leading-relaxed text-[#526574]">
-              {isHi
-                ? "अपने काम के बारे में बताएं। भुगतान की रसीदें और हाज़िरी जोड़ें। Mehnat AI आपको बताता है कि आपने कितना कमाया, कितना मिला और कितना बकाया है।"
-                : "Tell us about your work. Add your payment records. Mehnat AI helps you understand what you earned, what you received and what may still be owed."}
+              {t.hero.subcopy}
             </p>
 
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center pt-2">
@@ -49,7 +34,7 @@ export function HeroSection() {
                 href="/start"
                 className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl bg-[#F59E32] px-7 text-base font-bold text-[#081F33] hover:bg-[#e58e22] transition-colors"
               >
-                <span>{isHi ? "अपना हिसाब जांचें" : "Check my wages"}</span>
+                <span>{t.hero.primaryCta}</span>
                 <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <Link
@@ -57,7 +42,7 @@ export function HeroSection() {
                 className="inline-flex min-h-[52px] items-center justify-center gap-2 rounded-xl border border-[#102A43]/20 bg-white px-6 text-base font-semibold text-[#102A43] hover:bg-[#FAF8F3] transition-colors"
               >
                 <Play className="h-4 w-4 text-[#A84B08]" aria-hidden="true" />
-                <span>{isHi ? "इंटरैक्टिव डेमो देखें" : "Try interactive demo"}</span>
+                <span>{t.hero.secondaryCta}</span>
               </Link>
             </div>
           </div>
@@ -114,10 +99,10 @@ export function HeroSection() {
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-xs font-semibold uppercase tracking-wider text-[#526574]">
-                    {isHi ? "उदाहरण गणना" : "Illustrative Example"}
+                    {t.hero.sampleTitle}
                   </span>
                   <span className="rounded-full bg-[#FAF8F3] border border-[#DFE5E8] px-2.5 py-0.5 text-xs font-medium text-[#526574]">
-                    {isHi ? "नमूना" : "Sample"}
+                    {t.hero.sampleBadge}
                   </span>
                 </div>
 
@@ -142,7 +127,7 @@ export function HeroSection() {
 
                 <div className="border-t border-dashed border-[#DFE5E8] pt-3 flex items-baseline justify-between">
                   <span className="text-sm font-semibold text-[#102A43]">
-                    {isHi ? "अनुमानित बकाया" : "Estimated outstanding"}
+                    {t.hero.estimatedOutstanding}
                   </span>
                   <span className="text-2xl font-extrabold text-[#A84B08] tabular-nums">
                     ₹4,500
