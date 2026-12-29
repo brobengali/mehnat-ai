@@ -16,8 +16,49 @@ TARGET_LANGUAGES = [
     "mni-IN", "ne-IN", "brx-IN", "doi-IN", "sat-IN", "sd-IN",
 ]
 
-PLACEHOLDER_RE = re.compile(r"(\{[^}]+\}|₹[\d,]+|Mehnat AI|Sarvam AI|Bulbul v3|WhatsApp|UPI|PDF)")
-SEP = "\n###\n"
+# Protect product names, markup, and {vars} with PURE NUMERIC tokens [[0]], [[1]] (no letters!)
+PROTECTED_RE = re.compile(
+    r"(<highlight>|</highlight>|\{[a-zA-Z0-9_]+\}|₹[\d,]+|Mehnat AI|Sarvam AI|Bulbul v3|WhatsApp|UPI|PDF|Saaras|Prism|OTP|INR|API)"
+)
+BROKEN_TOKEN_RE = re.compile(r"\[\[[^\]]*\]\]|\[[^\]]*टी[^\]]*\]|\[[^\]]*ಟಿ[^\]]*\]|\[[^\]]*ٹی[^\]]*\]")
+VAR_RE = re.compile(r"\{[a-zA-Z0-9_]+\}")
+
+# Curated overrides for critical financial glossary & natural hero headlines
+CURATED_OVERRIDES: dict[str, dict[str, str]] = {
+    "hi-IN": {
+        "hero.headline": "क्या आपको अपनी <highlight>मेहनत</highlight> का पूरा पैसा मिला?",
+        "hero.subcopy": "अपने काम की जानकारी दें, हाज़िरी और भुगतान की रसीदें जोड़ें। Mehnat AI आपको बताएगा कि आपने कितना कमाया, कितना मिला और कितना बकाया है।",
+        "hero.primaryCta": "अपना हिसाब जाँचें",
+        "hero.secondaryCta": "डेमो देखें",
+        "calculator.advance": "प्राप्त अग्रिम राशि (₹)",
+        "calculator.advanceLabel": "अग्रिम राशि की कटौती",
+        "calculator.dailyWage": "दैनिक मज़दूरी (₹)",
+        "calculator.workingDays": "काम किए गए दिन",
+        "calculator.totalEarnings": "कुल कमाई",
+        "calculator.paidLabel": "प्राप्त भुगतान",
+        "calculator.estimatedOutstanding": "अनुमानित बकाया राशि",
+        "calculator.statusOverpaid": "अतिरिक्त भुगतान",
+        "calculator.estimateOnly": "केवल अनुमान",
+        "calculator.insufficientTitle": "जानकारी अधूरी है",
+        "dashboard.advanceDeducted": "अग्रिम राशि की कटौती",
+        "dashboard.remainingBalance": "बकाया राशि",
+        "dashboard.reviewAttendance": "हाज़िरी की जाँच करें",
+        "dashboard.statementTitle": "मज़दूरी का विवरण",
+        "dashboard.pendingReview": "पुष्टि बाकी है",
+        "dashboard.verifiedBadge": "सत्यापित",
+    },
+    "bn-IN": {
+        "hero.headline": "আপনি কি আপনার <highlight>পরিশ্রমের</highlight> পুরো টাকা পেয়েছেন?",
+        "hero.subcopy": "আপনার কাজের বিবরণ, হাজিরা এবং পেমেন্টের রেকর্ড যোগ করুন। Mehnat AI আপনাকে বুঝতে সাহায্য করবে আপনি কত টাকা রোজগার করেছেন, কত পেয়েছেন এবং কত বাকি আছে।",
+        "hero.primaryCta": "আমার মজুরি যাচাই করুন",
+        "hero.secondaryCta": "ডেমো দেখুন",
+    },
+    "kn-IN": {
+        "hero.headline": "ನಿಮ್ಮ <highlight>ದುಡಿಮೆಗೆ</highlight> ತಕ್ಕ ಪೂರ್ಣ ಕೂಲಿ ಸಿಕ್ಕಿದೆಯೇ?",
+        "hero.primaryCta": "ನನ್ನ ಕೂಲಿ ಪರಿಶೀಲಿಸಿ",
+        "hero.secondaryCta": "ಡೆಮೊ ನೋಡಿ",
+    },
+}
 
 
 def get_api_key() -> str:
@@ -57,15 +98,28 @@ def protect_tokens(text: str) -> tuple[str, list[str]]:
 
     def _repl(m: re.Match) -> str:
         tokens.append(m.group(0))
-        return f"[[T{len(tokens) - 1}]]"
+        return f"[[{len(tokens) - 1}]]"
 
-    return PLACEHOLDER_RE.sub(_repl, text), tokens
+    return PROTECTED_RE.sub(_repl, text), tokens
 
 
-def restore_tokens(text: str, tokens: list[str]) -> str:
+def restore_tokens(text: str, tokens: list[str]) -> tuple[str, bool]:
     for i, tok in enumerate(tokens):
-        text = text.replace(f"[[T{i}]]", tok).replace(f"[[ T{i} ]]", tok)
-    return text
+        text = text.replace(f"[[{i}]]", tok).replace(f"[[ {i} ]]", tok)
+    # Check if any bracketed placeholder remnants survived
+    if BROKEN_TOKEN_RE.search(text):
+        return text, False
+    return text, True
+
+
+def has_all_vars(en_text: str, tr_text: str) -> bool:
+    expected = set(VAR_RE.findall(en_text))
+    actual = set(VAR_RE.findall(tr_text))
+    if not expected.issubset(actual):
+        return False
+    if "<highlight>" in en_text and ("<highlight>" not in tr_text or "</highlight>" not in tr_text):
+        return False
+    return True
 
 
 def translate_single(api_key: str, text: str, target_lang: str) -> str:
@@ -90,24 +144,38 @@ def translate_single(api_key: str, text: str, target_lang: str) -> str:
         try:
             with urllib.request.urlopen(req, timeout=20) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
-                translated = data.get("translated_text") or text
-                return restore_tokens(translated, tokens)
+                raw = data.get("translated_text") or text
+                restored, ok = restore_tokens(raw, tokens)
+                if ok and has_all_vars(text, restored):
+                    return restored
+                # Retry without protection if token got mangled
+                if attempt == 1:
+                    payload["input"] = text
+                    tokens = []
+                    continue
+                return restored if not BROKEN_TOKEN_RE.search(restored) else text
         except urllib.error.HTTPError as e:
             if e.code in (429, 500, 502, 503) and attempt < 3:
-                time.sleep(1.5 * (attempt + 1))
+                time.sleep(1.2 * (attempt + 1))
                 continue
             raise
     return text
 
 
 def translate_batch(api_key: str, items: list[tuple[str, str]], target_lang: str) -> dict[str, str]:
-    joined = SEP.join(v for _, v in items)
-    if len(joined) <= 1600 and len(items) > 1:
+    sep = "\n###\n"
+    joined = sep.join(v for _, v in items)
+    if len(joined) <= 1500 and len(items) > 1:
         try:
             res = translate_single(api_key, joined, target_lang)
             parts = [p.strip() for p in res.split("###")]
             if len(parts) == len(items):
-                return {k: parts[i] for i, (k, _) in enumerate(items)}
+                all_valid = all(
+                    not BROKEN_TOKEN_RE.search(parts[i]) and has_all_vars(items[i][1], parts[i])
+                    for i in range(len(items))
+                )
+                if all_valid:
+                    return {items[i][0]: parts[i] for i in range(len(items))}
         except Exception:
             pass
 
@@ -115,11 +183,23 @@ def translate_batch(api_key: str, items: list[tuple[str, str]], target_lang: str
     for k, v in items:
         try:
             out[k] = translate_single(api_key, v, target_lang)
-            time.sleep(0.15)
+            time.sleep(0.12)
         except Exception as exc:
             print(f"WARN {target_lang} {k}: {exc}", flush=True)
             out[k] = v
     return out
+
+
+def is_corrupted_or_missing(val: str, en_val: str) -> bool:
+    if not val or not val.strip():
+        return True
+    if BROKEN_TOKEN_RE.search(val):
+        return True
+    if not has_all_vars(en_val, val):
+        return True
+    if val.strip() == en_val.strip():
+        return True
+    return False
 
 
 def main():
@@ -127,44 +207,53 @@ def main():
     master = json.loads((LOCALES_DIR / "en-IN.json").read_text(encoding="utf-8"))
     master_flat = flatten(master)
     report: dict[str, dict[str, int]] = {
-        "en-IN": {"total": len(master_flat), "translated": len(master_flat), "native_non_english": len(master_flat)}
+        "en-IN": {"total": len(master_flat), "translated": len(master_flat), "broken_placeholders": 0}
     }
 
     for lang in TARGET_LANGUAGES:
         out_path = LOCALES_DIR / f"{lang}.json"
         existing = json.loads(out_path.read_text(encoding="utf-8")) if out_path.exists() else {}
         existing_flat = flatten(existing)
+        overrides = CURATED_OVERRIDES.get(lang, {})
 
         updated_flat: dict[str, str] = {}
-        missing_items: list[tuple[str, str]] = []
+        needs_translation: list[tuple[str, str]] = []
+
         for k, en_val in master_flat.items():
-            cur = existing_flat.get(k, "").strip()
-            if cur and cur != en_val:
-                updated_flat[k] = cur
+            if k in overrides:
+                updated_flat[k] = overrides[k]
+                continue
+            cur = existing_flat.get(k, "")
+            # Re-translate Sindhi completely if it contains Devanagari (must be Arabic script for RTL)
+            if lang == "sd-IN" and any("\u0900" <= ch <= "\u097F" for ch in cur):
+                needs_translation.append((k, en_val))
+            elif is_corrupted_or_missing(cur, en_val):
+                needs_translation.append((k, en_val))
             else:
-                missing_items.append((k, en_val))
+                updated_flat[k] = cur
 
         batch_calls = 0
-        for i in range(0, len(missing_items), 10):
-            chunk = missing_items[i : i + 10]
-            translated_chunk = translate_batch(api_key, chunk, lang)
-            updated_flat.update(translated_chunk)
+        for i in range(0, len(needs_translation), 8):
+            chunk = needs_translation[i : i + 8]
+            updated_flat.update(translate_batch(api_key, chunk, lang))
             batch_calls += 1
-            time.sleep(0.25)
+            time.sleep(0.2)
 
         ordered = {k: updated_flat.get(k, en_val) for k, en_val in master_flat.items()}
         out_path.write_text(
             json.dumps(unflatten(ordered), ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
+        broken_cnt = sum(1 for v in ordered.values() if BROKEN_TOKEN_RE.search(v))
         non_en = sum(1 for k, v in ordered.items() if v.strip() and v != master_flat[k])
         report[lang] = {
             "total": len(master_flat),
             "translated": len(ordered),
             "native_non_english": non_en,
+            "broken_placeholders": broken_cnt,
             "batch_calls": batch_calls,
         }
-        print(f"OK {lang}: {non_en}/{len(master_flat)} native (batches: {batch_calls})", flush=True)
+        print(f"OK {lang}: {non_en}/{len(master_flat)} native, broken={broken_cnt}, batches={batch_calls}", flush=True)
 
     (LOCALES_DIR / "_coverage_report.json").write_text(
         json.dumps(report, ensure_ascii=False, indent=2) + "\n",

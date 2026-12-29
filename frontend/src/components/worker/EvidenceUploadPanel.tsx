@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { AuditCase, EvidenceSourceType, LanguageCode } from "@/types/audit";
 import { submitDocumentEvidence } from "@/lib/api";
+import { useLanguage } from "@/components/LanguageProvider";
 
 interface Props {
   caseId: string;
@@ -33,6 +34,7 @@ export function EvidenceUploadPanel({
   onUpdated,
   onToast,
 }: Props) {
+  const { t } = useLanguage();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [sourceType, setSourceType] = useState<EvidenceSourceType>("attendance_register");
@@ -106,9 +108,9 @@ export function EvidenceUploadPanel({
   return (
     <div className="rounded-2xl border border-[#DFE5E8] bg-white p-5 sm:p-6 space-y-5">
       <div>
-        <h3 className="text-lg font-bold text-[#102A43]">Upload photos, screenshots &amp; documents</h3>
+        <h3 className="text-lg font-bold text-[#102A43]">{t.dashboard.uploadHeading}</h3>
         <p className="text-sm text-[#526574]">
-          Supports JPG, PNG, WEBP, and PDF up to 10 MB.
+          JPG, PNG, WEBP, PDF (max 10 MB)
         </p>
       </div>
 
@@ -154,7 +156,7 @@ export function EvidenceUploadPanel({
         >
           <Camera className="h-5 w-5 text-[#A84B08] shrink-0" />
           <div>
-            <span className="block text-sm font-bold text-[#102A43]">Take a photograph</span>
+            <span className="block text-sm font-bold text-[#102A43]">{t.dashboard.takePhoto}</span>
             <span className="block text-xs text-[#526574]">Attendance register</span>
           </div>
         </button>
@@ -166,7 +168,7 @@ export function EvidenceUploadPanel({
         >
           <ImageIcon className="h-5 w-5 text-[#087A55] shrink-0" />
           <div>
-            <span className="block text-sm font-bold text-[#102A43]">Upload screenshot</span>
+            <span className="block text-sm font-bold text-[#102A43]">{t.dashboard.uploadScreenshot}</span>
             <span className="block text-xs text-[#526574]">UPI / GPay / PhonePe</span>
           </div>
         </button>
@@ -178,7 +180,7 @@ export function EvidenceUploadPanel({
         >
           <FileText className="h-5 w-5 text-[#102A43] shrink-0" />
           <div>
-            <span className="block text-sm font-bold text-[#102A43]">Upload document</span>
+            <span className="block text-sm font-bold text-[#102A43]">{t.dashboard.uploadDocument}</span>
             <span className="block text-xs text-[#526574]">Agreement / PDF</span>
           </div>
         </button>

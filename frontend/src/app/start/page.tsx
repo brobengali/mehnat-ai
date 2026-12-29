@@ -18,6 +18,7 @@ import { SiteNav } from "@/components/SiteNav";
 import { useLanguage } from "@/components/LanguageProvider";
 import { LANGUAGE_OPTIONS, type LanguageCode } from "@/types/audit";
 import { createPersonalCase, submitDocumentEvidence } from "@/lib/api";
+import { formatTemplate } from "@/components/ui/LocalizedText";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/$/, "") ??
@@ -25,17 +26,17 @@ const API_BASE =
 
 type InputMode = "voice" | "manual" | "upload";
 
-const QUESTIONS = [
-  { key: "worker_name", label: "What is your name?", placeholder: "e.g. Suresh Yadav", required: true, type: "text" },
-  { key: "work_type", label: "What work do you do?", placeholder: "e.g. Masonry, Painting, Electrical", required: false, type: "text" },
-  { key: "work_location", label: "Where do you work?", placeholder: "e.g. Whitefield, Bengaluru", required: false, type: "text" },
-  { key: "period_label", label: "Which month or period are you checking?", placeholder: "e.g. December 2026", required: true, type: "text" },
-  { key: "contractor_name", label: "What is your contractor's name?", placeholder: "e.g. Mahesh ji", required: false, type: "text" },
-  { key: "daily_wage", label: "How much daily wage (₹) were you promised?", placeholder: "e.g. 850", required: false, type: "number" },
-  { key: "working_days", label: "How many days did you work?", placeholder: "e.g. 26", required: false, type: "number" },
-  { key: "overtime_payment", label: "Did you earn any overtime (₹)?", placeholder: "e.g. 2400", required: false, type: "number" },
-  { key: "payment_received", label: "How much have you already received (₹)?", placeholder: "e.g. 18000", required: false, type: "number" },
-  { key: "confirmed_advance", label: "Did you take an advance separately (₹)?", placeholder: "e.g. 2000", required: false, type: "number" },
+const QUESTION_META = [
+  { key: "worker_name", tKey: "qWorkerName", placeholder: "e.g. Suresh Yadav", required: true, type: "text" },
+  { key: "work_type", tKey: "qWorkType", placeholder: "e.g. Masonry, Painting, Electrical", required: false, type: "text" },
+  { key: "work_location", tKey: "qWorkLocation", placeholder: "e.g. Whitefield, Bengaluru", required: false, type: "text" },
+  { key: "period_label", tKey: "qPeriod", placeholder: "e.g. December 2026", required: true, type: "text" },
+  { key: "contractor_name", tKey: "qContractorName", placeholder: "e.g. Mahesh ji", required: false, type: "text" },
+  { key: "daily_wage", tKey: "qDailyWage", placeholder: "e.g. 850", required: false, type: "number" },
+  { key: "working_days", tKey: "qWorkingDays", placeholder: "e.g. 26", required: false, type: "number" },
+  { key: "overtime_payment", tKey: "qOvertime", placeholder: "e.g. 2400", required: false, type: "number" },
+  { key: "payment_received", tKey: "qPaymentReceived", placeholder: "e.g. 18000", required: false, type: "number" },
+  { key: "confirmed_advance", tKey: "qAdvance", placeholder: "e.g. 2000", required: false, type: "number" },
 ] as const;
 
 export default function StartOnboardingPage() {
@@ -153,7 +154,7 @@ export default function StartOnboardingPage() {
 
   async function handleDocumentFirstCreate() {
     if (!uploadFile) {
-      setError("Please select a photo, screenshot, or PDF first.");
+      setError(t.onboarding.selectFileError);
       return;
     }
     setSubmitting(true);
@@ -179,7 +180,7 @@ export default function StartOnboardingPage() {
     }
   }
 
-  const currentQ = QUESTIONS[qIdx];
+  const currentQ = QUESTION_META[qIdx];
 
   function handleAnswerNext(markUnknown = false) {
     setError(null);
@@ -189,13 +190,13 @@ export default function StartOnboardingPage() {
       setAnswers((prev) => ({ ...prev, [key]: "" }));
     } else {
       if (currentQ.required && !(answers[key] || "").trim()) {
-        setError("Please enter a value before continuing.");
+        setError(t.onboarding.requiredError);
         return;
       }
       setUnknownFields((prev) => prev.filter((k) => k !== key));
     }
 
-    if (qIdx < QUESTIONS.length - 1) {
+    if (qIdx < QUESTION_META.length - 1) {
       setQIdx((i) => i + 1);
     } else {
       setScreen(4);
@@ -382,7 +383,7 @@ export default function StartOnboardingPage() {
                 {t.onboarding.voicePrompt}
               </h1>
               <p className="mt-1 text-sm text-[#526574]">
-                Example: &ldquo;Mera naam Ramesh hai. November mein 26 din kaam kiya. Daily 850 rupaye. 18 hazaar mila.&rdquo;
+                {t.onboarding.voiceExample}
               </p>
             </div>
 
@@ -390,7 +391,7 @@ export default function StartOnboardingPage() {
               <button
                 type="button"
                 onClick={toggleVoiceRecord}
-                aria-label={recording ? "Stop voice recording" : "Start voice recording"}
+                aria-label={recording ? t.onboarding.listeningStop : t.onboarding.tapMic}
                 className={`flex h-20 w-20 items-center justify-center rounded-full transition-colors cursor-pointer ${
                   recording ? "bg-[#B42318] text-white animate-pulse" : "bg-[#F59E32] text-[#081F33]"
                 }`}
@@ -398,13 +399,13 @@ export default function StartOnboardingPage() {
                 {recording ? <Square className="h-8 w-8" /> : <Mic className="h-8 w-8" />}
               </button>
               <p className="text-sm font-bold text-[#102A43]">
-                {recording ? "Listening… tap to stop" : "Tap microphone to speak"}
+                {recording ? t.onboarding.listeningStop : t.onboarding.tapMic}
               </p>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-[#526574] mb-1.5">
-                Or type / edit what you said
+                {t.onboarding.orTypeEdit}
               </label>
               <textarea
                 rows={3}
@@ -432,7 +433,7 @@ export default function StartOnboardingPage() {
                 className="flex-1 min-h-[48px] rounded-xl bg-[#102A43] px-5 text-base font-bold text-white disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
               >
                 {extracting ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
-                <span>Extract &amp; review details</span>
+                <span>{t.onboarding.extractReviewBtn}</span>
               </button>
             </div>
           </div>
@@ -446,21 +447,21 @@ export default function StartOnboardingPage() {
                 {t.onboarding.uploadTitle}
               </h1>
               <p className="mt-1 text-sm text-[#526574]">
-                Upload your attendance register photo, UPI screenshot, or wage PDF directly.
+                {t.onboarding.uploadDirectSub}
               </p>
             </div>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <input
                 type="text"
-                placeholder="Your name (e.g. Suresh)"
+                placeholder={t.onboarding.workerNamePlaceholder}
                 value={uploadWorkerName}
                 onChange={(e) => setUploadWorkerName(e.target.value)}
                 className="min-h-[48px] rounded-xl border border-[#DFE5E8] bg-[#FAF8F3] px-4 text-base text-[#102A43]"
               />
               <input
                 type="text"
-                placeholder="Month (e.g. December 2026)"
+                placeholder={t.onboarding.monthPlaceholder}
                 value={uploadPeriod}
                 onChange={(e) => setUploadPeriod(e.target.value)}
                 className="min-h-[48px] rounded-xl border border-[#DFE5E8] bg-[#FAF8F3] px-4 text-base text-[#102A43]"
@@ -476,7 +477,7 @@ export default function StartOnboardingPage() {
 
             <input
               type="text"
-              placeholder="Optional note (e.g. 26 days, ₹850/day)"
+              placeholder={t.onboarding.optionalNotePlaceholder}
               value={uploadNote}
               onChange={(e) => setUploadNote(e.target.value)}
               className="min-h-[48px] w-full rounded-xl border border-[#DFE5E8] bg-[#FAF8F3] px-4 text-sm text-[#102A43]"
@@ -499,7 +500,7 @@ export default function StartOnboardingPage() {
                 className="flex-1 min-h-[48px] rounded-xl bg-[#087A55] px-5 text-base font-bold text-white cursor-pointer flex items-center justify-center gap-2"
               >
                 {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
-                <span>Upload &amp; open wage dashboard</span>
+                <span>{t.onboarding.uploadOpenBtn}</span>
               </button>
             </div>
           </div>
@@ -510,12 +511,12 @@ export default function StartOnboardingPage() {
           <div className="rounded-2xl border border-[#DFE5E8] bg-white p-6 sm:p-8 space-y-6">
             <div className="flex items-center justify-between text-xs font-semibold text-[#526574]">
               <span>
-                {qIdx + 1} / {QUESTIONS.length}
+                {qIdx + 1} / {QUESTION_META.length}
               </span>
             </div>
 
             <h1 className="text-2xl sm:text-3xl font-extrabold text-[#102A43]">
-              {currentQ.label}
+              {t.onboarding[currentQ.tKey]}
             </h1>
 
             <input
@@ -582,17 +583,17 @@ export default function StartOnboardingPage() {
               </p>
               {missingAfterVoice.length > 0 && (
                 <p className="mt-2 rounded-xl bg-[#F59E32]/15 px-3 py-2 text-xs font-semibold text-[#A84B08]">
-                  Missing from speech: {missingAfterVoice.join(", ")}. Tap any item below to fill it in.
+                  {formatTemplate(t.onboarding.missingFromSpeech, { fields: missingAfterVoice.join(", ") })}
                 </p>
               )}
             </div>
 
             <div className="divide-y divide-[#DFE5E8] text-sm">
-              {QUESTIONS.map((q, idx) => {
+              {QUESTION_META.map((q, idx) => {
                 const isUnknown = unknownFields.includes(q.key) || !(answers[q.key] || "").trim();
                 return (
                   <div key={q.key} className="py-3 flex items-center justify-between gap-4">
-                    <span className="text-[#526574]">{q.label}</span>
+                    <span className="text-[#526574]">{t.onboarding[q.tKey]}</span>
                     <button
                       type="button"
                       onClick={() => {
@@ -601,7 +602,7 @@ export default function StartOnboardingPage() {
                       }}
                       className="font-bold text-[#102A43] hover:text-[#A84B08] cursor-pointer"
                     >
-                      {isUnknown ? "Not specified (Edit)" : answers[q.key]}
+                      {isUnknown ? t.onboarding.notSpecifiedEdit : answers[q.key]}
                     </button>
                   </div>
                 );

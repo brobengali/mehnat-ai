@@ -98,7 +98,7 @@ export const LANGUAGE_CAPABILITIES: LanguageCapability[] = [
   cap("brx-IN", "बड़ो", "Bodo", "brx-IN", "Devanagari", "Noto Sans Devanagari"),
   cap("doi-IN", "डोगरी", "Dogri", "doi-IN", "Devanagari", "Noto Sans Devanagari"),
   cap("sat-IN", "ᱥᱟᱱᱛᱟᱲᱤ", "Santali", "sat-IN", "Ol Chiki", "Noto Sans Ol Chiki"),
-  cap("sd-IN", "سنڌي", "Sindhi", "sd-IN", "Perso-Arabic", "Noto Sans Arabic", { direction: "rtl" }),
+  cap("sd-IN", "सिंधी", "Sindhi", "sd-IN", "Devanagari", "Noto Sans Devanagari"),
 ];
 
 export function getCapability(code: LanguageCode): LanguageCapability {

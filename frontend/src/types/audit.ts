@@ -55,7 +55,7 @@ export const LANGUAGE_OPTIONS: LanguageOption[] = [
   { code: "brx-IN", label: "Bodo", nativeLabel: "बड़ो", ttsSupported: false, fontFamily: "Noto Sans Devanagari" },
   { code: "doi-IN", label: "Dogri", nativeLabel: "डोगरी", ttsSupported: false, fontFamily: "Noto Sans Devanagari" },
   { code: "sat-IN", label: "Santali", nativeLabel: "ᱥᱟᱱᱛᱟᱲᱤ", ttsSupported: false, fontFamily: "Noto Sans Ol Chiki" },
-  { code: "sd-IN", label: "Sindhi", nativeLabel: "سنڌي", ttsSupported: false, rtl: true, fontFamily: "Noto Sans Arabic" },
+  { code: "sd-IN", label: "Sindhi", nativeLabel: "सिंधी", ttsSupported: false, fontFamily: "Noto Sans Devanagari" },
 ];
 
 export type EvidenceSourceType =

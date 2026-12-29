@@ -3,13 +3,28 @@
 import React, { useState } from "react";
 import { Calculator, ChevronDown, ChevronUp, Info } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
+import { formatTemplate } from "@/components/ui/LocalizedText";
 
-function formatInr(val: number): string {
-  const abs = Math.abs(val);
+function formatPaise(paise: number): string {
+  const rupees = paise / 100;
+  const abs = Math.abs(rupees);
   const formatted = new Intl.NumberFormat("en-IN", {
     maximumFractionDigits: 2,
   }).format(abs);
-  return val < 0 ? `-₹${formatted}` : `₹${formatted}`;
+  return rupees < 0 ? `-₹${formatted}` : `₹${formatted}`;
+}
+
+function parseOptionalNumber(raw: string): {
+  kind: "empty" | "invalid" | "negative" | "valid";
+  paise: number;
+  value: number;
+} {
+  const trimmed = raw.trim();
+  if (trimmed === "") return { kind: "empty", paise: 0, value: 0 };
+  const n = Number(trimmed);
+  if (!Number.isFinite(n)) return { kind: "invalid", paise: 0, value: 0 };
+  if (n < 0) return { kind: "negative", paise: 0, value: n };
+  return { kind: "valid", paise: Math.round(n * 100), value: n };
 }
 
 export function InteractiveCalculator() {
@@ -21,34 +36,49 @@ export function InteractiveCalculator() {
   const [advanceInput, setAdvanceInput] = useState("2000");
   const [showFormula, setShowFormula] = useState(false);
 
-  const parseSafe = (v: string) => {
-    const n = Number(v);
-    return Number.isFinite(n) && n >= 0 ? n : 0;
-  };
+  const daysParsed = parseOptionalNumber(daysInput);
+  const wageParsed = parseOptionalNumber(wageInput);
+  const otParsed = parseOptionalNumber(overtimeInput);
+  const paidParsed = parseOptionalNumber(paidInput);
+  const advParsed = parseOptionalNumber(advanceInput);
 
-  const missingDays = daysInput.trim() === "";
-  const missingWage = wageInput.trim() === "";
-  const insufficientInfo = missingDays || missingWage;
+  const daysTooHigh = daysParsed.kind === "valid" && daysParsed.value > 31;
+  const hasNegative =
+    daysParsed.kind === "negative" ||
+    wageParsed.kind === "negative" ||
+    otParsed.kind === "negative" ||
+    paidParsed.kind === "negative" ||
+    advParsed.kind === "negative";
 
-  const days = Math.min(31, parseSafe(daysInput));
-  const wage = parseSafe(wageInput);
-  const overtime = parseSafe(overtimeInput);
-  const paid = parseSafe(paidInput);
-  const advance = parseSafe(advanceInput);
+  const canComputeEarnings =
+    daysParsed.kind === "valid" &&
+    !daysTooHigh &&
+    wageParsed.kind === "valid";
 
-  const rawDays = Number(daysInput);
-  const daysWarning =
-    daysInput !== "" && (!Number.isFinite(rawDays) || rawDays < 0 || rawDays > 31);
+  const canComputeBalance = canComputeEarnings && paidParsed.kind === "valid";
 
-  const regular = insufficientInfo ? 0 : Math.round(days * wage * 100) / 100;
-  const totalEarnings = insufficientInfo ? 0 : Math.round((regular + overtime) * 100) / 100;
-  const balance = insufficientInfo ? 0 : Math.round((totalEarnings - paid - advance) * 100) / 100;
-  const isOverpaid = !insufficientInfo && balance < 0;
+  const regularPaise = canComputeEarnings
+    ? Math.round(daysParsed.value * wageParsed.paise)
+    : null;
+  const totalEarningsPaise =
+    regularPaise !== null
+      ? regularPaise + (otParsed.kind === "valid" ? otParsed.paise : 0)
+      : null;
+
+  const balancePaise =
+    canComputeBalance && totalEarningsPaise !== null
+      ? totalEarningsPaise -
+        paidParsed.paise -
+        (advParsed.kind === "valid" ? advParsed.paise : 0)
+      : null;
+
+  const isOverpaid = balancePaise !== null && balancePaise < 0;
+  const isSettled = balancePaise !== null && balancePaise === 0;
 
   const scenarios = [
-    { days: "22", label: "22 days → ₹1,100" },
-    { days: "26", label: "26 days → ₹4,500" },
-    { days: "28", label: "28 days → ₹6,200" },
+    { days: "22", amount: "₹1,100" },
+    { days: "26", amount: "₹4,500" },
+    { days: "28", amount: "₹6,200" },
   ];
 
   return (
@@ -76,7 +106,12 @@ export function InteractiveCalculator() {
               </span>
               <div className="flex flex-wrap gap-2">
                 {scenarios.map((s) => {
-                  const active = daysInput === s.days && wageInput === "850" && overtimeInput === "2400" && paidInput === "18000" && advanceInput === "2000";
+                  const active =
+                    daysInput === s.days &&
+                    wageInput === "850" &&
+                    overtimeInput === "2400" &&
+                    paidInput === "18000" &&
+                    advanceInput === "2000";
                   return (
                     <button
                       key={s.days}
@@ -94,7 +129,12 @@ export function InteractiveCalculator() {
                           : "border-[#DFE5E8] bg-[#FAF8F3] text-[#142B3C] hover:border-[#102A43]/40"
                       }`}
                     >
-                      {s.label}
+                      <span dir="ltr" className="inline-block">
+                        {formatTemplate(t.calculator.scenarioItem, {
+                          days: s.days,
+                          amount: s.amount,
+                        })}
+                      </span>
                     </button>
                   );
                 })}
@@ -117,9 +157,11 @@ export function InteractiveCalculator() {
                   onChange={(e) => setDaysInput(e.target.value)}
                   className="min-h-[48px] w-full rounded-xl border border-[#DFE5E8] bg-white px-4 text-base font-semibold text-[#102A43] tabular-nums focus:border-[#102A43] focus:outline-none"
                 />
-                {daysWarning && (
+                {(daysTooHigh || daysParsed.kind === "negative") && (
                   <p className="mt-1 text-xs font-medium text-[#B42318]">
-                    {t.calculator.daysWarning}
+                    {daysParsed.kind === "negative"
+                      ? t.calculator.negativeWarning
+                      : t.calculator.daysWarning}
                   </p>
                 )}
               </div>
@@ -137,6 +179,11 @@ export function InteractiveCalculator() {
                   onChange={(e) => setWageInput(e.target.value)}
                   className="min-h-[48px] w-full rounded-xl border border-[#DFE5E8] bg-white px-4 text-base font-semibold text-[#102A43] tabular-nums focus:border-[#102A43] focus:outline-none"
                 />
+                {wageParsed.kind === "negative" && (
+                  <p className="mt-1 text-xs font-medium text-[#B42318]">
+                    {t.calculator.negativeWarning}
+                  </p>
+                )}
               </div>
 
               <div>
@@ -152,6 +199,13 @@ export function InteractiveCalculator() {
                   onChange={(e) => setOvertimeInput(e.target.value)}
                   className="min-h-[48px] w-full rounded-xl border border-[#DFE5E8] bg-white px-4 text-base font-semibold text-[#102A43] tabular-nums focus:border-[#102A43] focus:outline-none"
                 />
+                <p className="mt-1 text-xs text-[#526574]">
+                  {otParsed.kind === "empty"
+                    ? t.calculator.unspecifiedAssumedZero
+                    : otParsed.value === 0 && otParsed.kind === "valid"
+                      ? t.calculator.confirmedZero
+                      : t.calculator.overtimeOptionalHint}
+                </p>
               </div>
 
               <div>
@@ -183,10 +237,17 @@ export function InteractiveCalculator() {
                   className="min-h-[48px] w-full rounded-xl border border-[#DFE5E8] bg-white px-4 text-base font-semibold text-[#102A43] tabular-nums focus:border-[#102A43] focus:outline-none"
                 />
                 <p className="mt-1 text-xs text-[#526574]">
-                  {t.calculator.advanceHint}
+                  {advParsed.kind === "empty"
+                    ? t.calculator.unspecifiedAssumedZero
+                    : t.calculator.advanceHint}
                 </p>
               </div>
             </div>
+            {hasNegative && (
+              <p className="text-xs font-semibold text-[#B42318]">
+                {t.calculator.negativeWarning}
+              </p>
+            )}
           </div>
 
           {/* Live Output */}
@@ -201,22 +262,33 @@ export function InteractiveCalculator() {
                 </span>
               </div>
 
-              {insufficientInfo ? (
+              {balancePaise === null ? (
                 <div className="rounded-2xl border border-[#F59E32]/40 bg-[#FAF8F3] p-5 space-y-1">
                   <p className="text-sm font-bold text-[#A84B08]">
-                    {t.calculator.insufficientTitle}
+                    {t.calculator.statusInformationRequired}
                   </p>
                   <p className="text-sm text-[#526574]">
-                    {t.calculator.insufficientBody}
+                    {canComputeEarnings
+                      ? t.calculator.unknownPaymentBody
+                      : t.calculator.insufficientBody}
                   </p>
                 </div>
               ) : (
-                <div className={`rounded-2xl p-5 ${isOverpaid ? "bg-[#E8F7EF]" : "bg-[#FAF8F3] border border-[#DFE5E8]"}`}>
+                <div className={`rounded-2xl p-5 ${isOverpaid || isSettled ? "bg-[#E8F7EF]" : "bg-[#FAF8F3] border border-[#DFE5E8]"}`}>
                   <p className="text-sm font-medium text-[#526574]">
-                    {isOverpaid ? t.calculator.potentialOverpayment : t.calculator.estimatedOutstanding}
+                    {isOverpaid
+                      ? t.calculator.statusOverpaid
+                      : isSettled
+                        ? t.calculator.statusFullyPaid
+                        : t.calculator.statusEstimated}
                   </p>
-                  <p className={`mt-1 text-4xl sm:text-5xl font-extrabold tabular-nums ${isOverpaid ? "text-[#087A55]" : "text-[#102A43]"}`}>
-                    {formatInr(isOverpaid ? Math.abs(balance) : balance)}
+                  <p
+                    dir="ltr"
+                    className={`mt-1 text-4xl sm:text-5xl font-extrabold tabular-nums inline-block ${
+                      isOverpaid || isSettled ? "text-[#087A55]" : "text-[#102A43]"
+                    }`}
+                  >
+                    {formatPaise(isOverpaid ? Math.abs(balancePaise) : balancePaise)}
                   </p>
                 </div>
               )}
@@ -224,15 +296,21 @@ export function InteractiveCalculator() {
               <div className="space-y-3 text-base tabular-nums">
                 <div className="flex justify-between border-b border-[#DFE5E8] pb-2">
                   <span className="text-[#526574]">{t.calculator.totalEarnings}</span>
-                  <span className="font-semibold text-[#102A43]">{formatInr(totalEarnings)}</span>
+                  <span dir="ltr" className="font-semibold text-[#102A43]">
+                    {totalEarningsPaise === null ? "—" : formatPaise(totalEarningsPaise)}
+                  </span>
                 </div>
                 <div className="flex justify-between border-b border-[#DFE5E8] pb-2">
                   <span className="text-[#526574]">{t.calculator.paidLabel}</span>
-                  <span className="font-semibold text-[#087A55]">− {formatInr(paid)}</span>
+                  <span dir="ltr" className="font-semibold text-[#087A55]">
+                    {paidParsed.kind === "valid" ? `− ${formatPaise(paidParsed.paise)}` : "—"}
+                  </span>
                 </div>
                 <div className="flex justify-between border-b border-[#DFE5E8] pb-2">
                   <span className="text-[#526574]">{t.calculator.advanceLabel}</span>
-                  <span className="font-semibold text-[#102A43]">− {formatInr(advance)}</span>
+                  <span dir="ltr" className="font-semibold text-[#102A43]">
+                    {advParsed.kind === "valid" ? `− ${formatPaise(advParsed.paise)}` : "—"}
+                  </span>
                 </div>
               </div>
 
@@ -246,16 +324,20 @@ export function InteractiveCalculator() {
                 {showFormula ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
               </button>
 
-              {showFormula && (
-                <div className="rounded-xl border border-[#DFE5E8] bg-[#FAF8F3] p-4 text-sm text-[#526574] tabular-nums space-y-1">
+              {showFormula && totalEarningsPaise !== null && (
+                <div dir="ltr" className="rounded-xl border border-[#DFE5E8] bg-[#FAF8F3] p-4 text-sm text-[#526574] tabular-nums space-y-1">
                   <p>
-                    ({days} days × {formatInr(wage)}) + {formatInr(overtime)} overtime ={" "}
-                    <strong className="text-[#102A43]">{formatInr(totalEarnings)}</strong>
+                    ({daysParsed.value} × {formatPaise(wageParsed.paise)}) +{" "}
+                    {formatPaise(otParsed.kind === "valid" ? otParsed.paise : 0)} ={" "}
+                    <strong className="text-[#102A43]">{formatPaise(totalEarningsPaise)}</strong>
                   </p>
-                  <p>
-                    {formatInr(totalEarnings)} − {formatInr(paid)} paid − {formatInr(advance)} advance ={" "}
-                    <strong className="text-[#102A43]">{formatInr(balance)}</strong>
-                  </p>
+                  {balancePaise !== null && (
+                    <p>
+                      {formatPaise(totalEarningsPaise)} − {formatPaise(paidParsed.paise)} −{" "}
+                      {formatPaise(advParsed.kind === "valid" ? advParsed.paise : 0)} ={" "}
+                      <strong className="text-[#102A43]">{formatPaise(balancePaise)}</strong>
+                    </p>
+                  )}
                 </div>
               )}
             </div>

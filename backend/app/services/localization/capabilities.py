@@ -104,7 +104,7 @@ LANGUAGE_CAPABILITIES: dict[str, LanguageCapability] = {
     "brx-IN": _cap("brx-IN", "बड़ो", "Bodo", "brx-IN", "Devanagari", "Noto Sans Devanagari"),
     "doi-IN": _cap("doi-IN", "डोगरी", "Dogri", "doi-IN", "Devanagari", "Noto Sans Devanagari"),
     "sat-IN": _cap("sat-IN", "ᱥᱟᱱᱛᱟᱲᱤ", "Santali", "sat-IN", "Ol Chiki", "Noto Sans Ol Chiki"),
-    "sd-IN": _cap("sd-IN", "सिंधी / سنڌي", "Sindhi", "sd-IN", "Perso-Arabic", "Noto Sans Arabic", direction="rtl"),
+    "sd-IN": _cap("sd-IN", "सिंधी", "Sindhi", "sd-IN", "Devanagari", "Noto Sans Devanagari"),
 }
 
 

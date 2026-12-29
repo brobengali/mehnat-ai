@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { ArrowRight, Mic, Play } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
+import { formatTemplate, RichHighlight } from "@/components/ui/LocalizedText";
 
 export function HeroSection() {
   const { t } = useLanguage();
@@ -20,9 +21,7 @@ export function HeroSection() {
             </div>
 
             <h1 className="text-[38px] sm:text-[54px] lg:text-[72px] font-extrabold leading-[1.08] tracking-tight text-[#102A43]">
-              {t.hero.headlineBefore}
-              <span className="editorial-highlight">{t.hero.headlineHighlight}</span>
-              {t.hero.headlineAfter}
+              <RichHighlight text={t.hero.headline} />
             </h1>
 
             <p className="max-w-xl text-[17px] sm:text-[19px] leading-relaxed text-[#526574]">
@@ -108,20 +107,22 @@ export function HeroSection() {
 
                 <div className="space-y-1.5 text-sm text-[#142B3C] tabular-nums">
                   <div className="flex justify-between">
-                    <span className="text-[#526574]">26 working days × ₹850/day</span>
-                    <span className="font-semibold">₹22,100</span>
+                    <span className="text-[#526574]">
+                      {formatTemplate(t.hero.sampleDaysRow, { days: 26, wage: 850 })}
+                    </span>
+                    <span dir="ltr" className="font-semibold">₹22,100</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-[#526574]">+ Overtime</span>
-                    <span className="font-semibold">₹2,400</span>
+                    <span className="text-[#526574]">{t.hero.sampleOvertimeRow}</span>
+                    <span dir="ltr" className="font-semibold">₹2,400</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-[#526574]">− Payments received</span>
-                    <span className="font-semibold text-[#087A55]">− ₹18,000</span>
+                    <span className="text-[#526574]">{t.hero.samplePaidRow}</span>
+                    <span dir="ltr" className="font-semibold text-[#087A55]">− ₹18,000</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-[#526574]">− Advance</span>
-                    <span className="font-semibold">− ₹2,000</span>
+                    <span className="text-[#526574]">{t.hero.sampleAdvanceRow}</span>
+                    <span dir="ltr" className="font-semibold">− ₹2,000</span>
                   </div>
                 </div>
 

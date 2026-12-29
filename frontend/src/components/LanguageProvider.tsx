@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import type { LanguageCode } from "@/types/audit";
 import { getCapability } from "@/lib/capabilities";
 import { getUICopy, type UIStrings } from "@/lib/i18n";
@@ -13,6 +13,8 @@ interface LanguageContextValue {
   t: LocaleDict;
   isRtl: boolean;
   localeReady: boolean;
+  localeLoading: boolean;
+  localeError: string | null;
 }
 
 const LanguageContext = createContext<LanguageContextValue | null>(null);
@@ -36,6 +38,44 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const [language, setLanguageState] = useState<LanguageCode>("hi-IN");
   const [t, setT] = useState<LocaleDict>(getDefaultLocaleDict);
   const [localeReady, setLocaleReady] = useState(false);
+  const [localeLoading, setLocaleLoading] = useState(false);
+  const [localeError, setLocaleError] = useState<string | null>(null);
+  const requestVersionRef = useRef(0);
+
+  const applyLanguageAtomic = useCallback(async (targetLang: LanguageCode, markReady = false) => {
+    const version = ++requestVersionRef.current;
+    setLocaleLoading(true);
+    setLocaleError(null);
+    try {
+      const dict = await loadLocaleDict(targetLang);
+      // Drop stale response if a newer language selection occurred
+      if (version !== requestVersionRef.current) return;
+
+      const cap = getCapability(targetLang);
+      ensureIndicFontLoaded(cap.fontFamily);
+      if (typeof document !== "undefined") {
+        document.documentElement.lang = cap.browserLocale;
+        document.documentElement.dir = cap.direction;
+      }
+      // Commit dictionary and active language together so mixed-language states never render
+      setT(dict);
+      setLanguageState(targetLang);
+      try {
+        window.localStorage.setItem(STORAGE_KEY, targetLang);
+      } catch {
+        // ignore
+      }
+      if (markReady) setLocaleReady(true);
+    } catch {
+      if (version !== requestVersionRef.current) return;
+      setLocaleError("Could not load selected language dictionary. Keeping current language.");
+      if (markReady) setLocaleReady(true);
+    } finally {
+      if (version === requestVersionRef.current) {
+        setLocaleLoading(false);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     let initial: LanguageCode = "hi-IN";
@@ -43,44 +83,27 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
       const saved = window.localStorage.getItem(STORAGE_KEY) as LanguageCode | null;
       if (saved) initial = saved;
     } catch {
-      // ignore storage errors
+      // ignore
     }
-    setLanguageState(initial);
-    loadLocaleDict(initial).then((dict) => {
-      setT(dict);
-      setLocaleReady(true);
-    });
-  }, []);
+    applyLanguageAtomic(initial, true);
+  }, [applyLanguageAtomic]);
 
   const cap = getCapability(language);
   const isRtl = cap.direction === "rtl";
-
-  useEffect(() => {
-    if (typeof document === "undefined") return;
-    document.documentElement.lang = cap.browserLocale;
-    document.documentElement.dir = cap.direction;
-    ensureIndicFontLoaded(cap.fontFamily);
-  }, [cap]);
-
-  const setLanguage = (lang: LanguageCode) => {
-    setLanguageState(lang);
-    try {
-      window.localStorage.setItem(STORAGE_KEY, lang);
-    } catch {
-      // ignore
-    }
-    loadLocaleDict(lang).then((dict) => setT(dict));
-  };
 
   return (
     <LanguageContext.Provider
       value={{
         language,
-        setLanguage,
+        setLanguage: (lang) => {
+          void applyLanguageAtomic(lang);
+        },
         copy: getUICopy(language),
         t,
         isRtl,
         localeReady,
+        localeLoading,
+        localeError,
       }}
     >
       {children}
@@ -98,6 +121,8 @@ export function useLanguage(): LanguageContextValue {
       t: getDefaultLocaleDict(),
       isRtl: false,
       localeReady: true,
+      localeLoading: false,
+      localeError: null,
     };
   }
   return ctx;

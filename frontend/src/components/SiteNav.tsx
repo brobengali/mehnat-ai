@@ -57,7 +57,7 @@ export function SiteNav() {
           <div className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-[#DFE5E8] bg-white px-2.5">
             <Languages className="h-4 w-4 text-[#526574] shrink-0" aria-hidden="true" />
             <select
-              aria-label="Select interface language"
+              aria-label={t.nav.languageLabel}
               value={language}
               onChange={(e) => setLanguage(e.target.value as LanguageCode)}
               className="min-h-[40px] max-w-[120px] sm:max-w-[150px] bg-transparent text-sm font-semibold text-[#142B3C] focus:outline-none cursor-pointer"
@@ -87,7 +87,7 @@ export function SiteNav() {
           <button
             type="button"
             onClick={() => setDrawerOpen((v) => !v)}
-            aria-label={drawerOpen ? "Close navigation menu" : "Open navigation menu"}
+            aria-label={drawerOpen ? t.nav.closeMenu : t.nav.openMenu}
             aria-expanded={drawerOpen}
             className="inline-flex lg:hidden min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[#DFE5E8] bg-white text-[#102A43]"
           >

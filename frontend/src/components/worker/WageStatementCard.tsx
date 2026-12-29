@@ -3,6 +3,7 @@
 import React from "react";
 import { Download, FileCheck2, Volume2, Square, Edit3 } from "lucide-react";
 import type { AuditCase } from "@/types/audit";
+import { useLanguage } from "@/components/LanguageProvider";
 
 function formatInr(val: number): string {
   const abs = Math.abs(val);
@@ -25,6 +26,7 @@ export function WageStatementCard({
   onListen,
   onEditCalculation,
 }: Props) {
+  const { t } = useLanguage();
   const { ledger } = auditCase;
   const isFinalized = ledger.status === "finalized";
   const statusLabel = auditCase.is_demo
@@ -56,7 +58,7 @@ export function WageStatementCard({
         <div>
           <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#526574]">
             <FileCheck2 className="h-4 w-4 text-[#087A55]" />
-            Digital Wage Statement
+            {t.dashboard.statementTitle}
           </div>
           <h2 className="mt-1 text-2xl font-extrabold text-[#102A43]">
             {auditCase.worker_name} — {auditCase.period_label}
@@ -94,29 +96,31 @@ export function WageStatementCard({
           </span>
         </div>
         <div className="flex justify-between py-1.5 border-b border-[#DFE5E8]/60">
-          <span className="font-semibold text-[#102A43]">Total earnings</span>
-          <span className="font-bold text-[#102A43]">
+          <span className="font-semibold text-[#102A43]">{t.dashboard.totalEarnings}</span>
+          <span dir="ltr" className="font-bold text-[#102A43]">
             {formatInr(Number(ledger.total_expected_inr))}
           </span>
         </div>
         <div className="flex justify-between py-1.5 border-b border-[#DFE5E8]/60">
-          <span className="text-[#526574]">Payments received</span>
-          <span className="font-semibold text-[#087A55]">
+          <span className="text-[#526574]">{t.dashboard.amountReceived}</span>
+          <span dir="ltr" className="font-semibold text-[#087A55]">
             − {formatInr(Number(ledger.payment_received_inr))}
           </span>
         </div>
         <div className="flex justify-between py-1.5 border-b border-[#DFE5E8]/60">
-          <span className="text-[#526574]">Advances deducted</span>
-          <span className="font-semibold text-[#102A43]">
+          <span className="text-[#526574]">{t.dashboard.advanceDeducted}</span>
+          <span dir="ltr" className="font-semibold text-[#102A43]">
             − {formatInr(Number(ledger.confirmed_advance_inr))}
           </span>
         </div>
         <div className="flex justify-between pt-3 items-baseline">
           <span className="text-lg font-extrabold text-[#102A43]">
-            Remaining balance
+            {t.dashboard.remainingBalance}
           </span>
-          <span className="text-3xl font-extrabold text-[#A84B08]">
-            {formatInr(Number(ledger.outstanding_amount_inr))}
+          <span dir="ltr" className="text-3xl font-extrabold text-[#A84B08]">
+            {ledger.outstanding_amount_inr === null
+              ? "—"
+              : formatInr(Number(ledger.outstanding_amount_inr))}
           </span>
         </div>
       </div>
@@ -153,7 +157,7 @@ export function WageStatementCard({
           className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-[#102A43] px-5 text-sm font-bold text-white hover:bg-[#081F33] cursor-pointer"
         >
           {isListening ? <Square className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
-          {isListening ? "Stop audio" : "Listen to statement"}
+          {isListening ? t.dashboard.stopBtn : t.dashboard.listenStatement}
         </button>
 
         <button
@@ -162,7 +166,7 @@ export function WageStatementCard({
           className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[#DFE5E8] bg-[#FAF8F3] px-5 text-sm font-bold text-[#102A43] hover:bg-white cursor-pointer"
         >
           <Download className="h-4 w-4" />
-          Download PDF
+          {t.dashboard.downloadPdf}
         </button>
 
         <button
@@ -171,7 +175,7 @@ export function WageStatementCard({
           className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[#DFE5E8] bg-white px-4 text-sm font-semibold text-[#526574] hover:text-[#102A43] cursor-pointer"
         >
           <Edit3 className="h-4 w-4" />
-          Add / edit records
+          {t.dashboard.editRecords}
         </button>
       </div>
     </section>

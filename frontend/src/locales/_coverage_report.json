@@ -1,139 +1,161 @@
 {
   "en-IN": {
-    "total": 137,
-    "translated": 137,
-    "native_non_english": 137
+    "total": 198,
+    "translated": 198,
+    "broken_placeholders": 0
   },
   "hi-IN": {
-    "total": 137,
-    "translated": 137,
-    "native_non_english": 137,
-    "batch_calls": 0
+    "total": 198,
+    "translated": 198,
+    "native_non_english": 198,
+    "broken_placeholders": 0,
+    "batch_calls": 9
   },
   "kn-IN": {
-    "total": 137,
-    "translated": 137,
-    "native_non_english": 137,
-    "batch_calls": 0
+    "total": 198,
+    "translated": 198,
+    "native_non_english": 198,
+    "broken_placeholders": 0,
+    "batch_calls": 9
   },
   "bn-IN": {
-    "total": 137,
-    "translated": 137,
-    "native_non_english": 137,
-    "batch_calls": 3
+    "total": 198,
+    "translated": 198,
+    "native_non_english": 198,
+    "broken_placeholders": 0,
+    "batch_calls": 9
   },
   "ta-IN": {
-    "total": 137,
-    "translated": 137,
-    "native_non_english": 137,
-    "batch_calls": 14
+    "total": 198,
+    "translated": 198,
+    "native_non_english": 198,
+    "broken_placeholders": 0,
+    "batch_calls": 9
   },
   "te-IN": {
-    "total": 137,
-    "translated": 137,
-    "native_non_english": 136,
-    "batch_calls": 14
+    "total": 198,
+    "translated": 198,
+    "native_non_english": 198,
+    "broken_placeholders": 0,
+    "batch_calls": 9
   },
   "mr-IN": {
-    "total": 137,
-    "translated": 137,
-    "native_non_english": 136,
-    "batch_calls": 14
+    "total": 198,
+    "translated": 198,
+    "native_non_english": 198,
+    "broken_placeholders": 0,
+    "batch_calls": 9
   },
   "gu-IN": {
-    "total": 137,
-    "translated": 137,
-    "native_non_english": 136,
-    "batch_calls": 14
+    "total": 198,
+    "translated": 198,
+    "native_non_english": 198,
+    "broken_placeholders": 0,
+    "batch_calls": 9
   },
   "ml-IN": {
-    "total": 137,
-    "translated": 137,
-    "native_non_english": 137,
-    "batch_calls": 14
+    "total": 198,
+    "translated": 198,
+    "native_non_english": 198,
+    "broken_placeholders": 0,
+    "batch_calls": 9
   },
   "pa-IN": {
-    "total": 137,
-    "translated": 137,
-    "native_non_english": 136,
-    "batch_calls": 14
+    "total": 198,
+    "translated": 198,
+    "native_non_english": 198,
+    "broken_placeholders": 0,
+    "batch_calls": 9
   },
   "od-IN": {
-    "total": 137,
-    "translated": 137,
-    "native_non_english": 136,
-    "batch_calls": 14
+    "total": 198,
+    "translated": 198,
+    "native_non_english": 198,
+    "broken_placeholders": 0,
+    "batch_calls": 9
   },
   "as-IN": {
-    "total": 137,
-    "translated": 137,
-    "native_non_english": 130,
-    "batch_calls": 14
+    "total": 198,
+    "translated": 198,
+    "native_non_english": 198,
+    "broken_placeholders": 0,
+    "batch_calls": 10
   },
   "ur-IN": {
-    "total": 137,
-    "translated": 137,
-    "native_non_english": 137,
-    "batch_calls": 14
+    "total": 198,
+    "translated": 198,
+    "native_non_english": 198,
+    "broken_placeholders": 0,
+    "batch_calls": 9
   },
   "sa-IN": {
-    "total": 137,
-    "translated": 137,
-    "native_non_english": 136,
-    "batch_calls": 14
+    "total": 198,
+    "translated": 198,
+    "native_non_english": 198,
+    "broken_placeholders": 0,
+    "batch_calls": 9
   },
   "ks-IN": {
-    "total": 137,
-    "translated": 137,
-    "native_non_english": 137,
-    "batch_calls": 14
+    "total": 198,
+    "translated": 198,
+    "native_non_english": 198,
+    "broken_placeholders": 0,
+    "batch_calls": 9
   },
   "kok-IN": {
-    "total": 137,
-    "translated": 137,
-    "native_non_english": 137,
-    "batch_calls": 14
+    "total": 198,
+    "translated": 198,
+    "native_non_english": 198,
+    "broken_placeholders": 0,
+    "batch_calls": 9
   },
   "mai-IN": {
-    "total": 137,
-    "translated": 137,
-    "native_non_english": 137,
-    "batch_calls": 14
+    "total": 198,
+    "translated": 198,
+    "native_non_english": 198,
+    "broken_placeholders": 0,
+    "batch_calls": 9
   },
   "mni-IN": {
-    "total": 137,
-    "translated": 137,
-    "native_non_english": 136,
-    "batch_calls": 14
+    "total": 198,
+    "translated": 198,
+    "native_non_english": 198,
+    "broken_placeholders": 0,
+    "batch_calls": 9
   },
   "ne-IN": {
-    "total": 137,
-    "translated": 137,
-    "native_non_english": 137,
-    "batch_calls": 14
+    "total": 198,
+    "translated": 198,
+    "native_non_english": 198,
+    "broken_placeholders": 0,
+    "batch_calls": 9
   },
   "brx-IN": {
-    "total": 137,
-    "translated": 137,
-    "native_non_english": 136,
-    "batch_calls": 14
+    "total": 198,
+    "translated": 198,
+    "native_non_english": 198,
+    "broken_placeholders": 0,
+    "batch_calls": 9
   },
   "doi-IN": {
-    "total": 137,
-    "translated": 137,
-    "native_non_english": 136,
-    "batch_calls": 14
+    "total": 198,
+    "translated": 198,
+    "native_non_english": 198,
+    "broken_placeholders": 0,
+    "batch_calls": 10
   },
   "sat-IN": {
-    "total": 137,
-    "translated": 137,
-    "native_non_english": 136,
-    "batch_calls": 14
+    "total": 198,
+    "translated": 198,
+    "native_non_english": 198,
+    "broken_placeholders": 0,
+    "batch_calls": 9
   },
   "sd-IN": {
-    "total": 137,
-    "translated": 137,
-    "native_non_english": 136,
-    "batch_calls": 14
+    "total": 198,
+    "translated": 198,
+    "native_non_english": 198,
+    "broken_placeholders": 0,
+    "batch_calls": 25
   }
 }

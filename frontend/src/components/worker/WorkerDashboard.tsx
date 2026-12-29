@@ -43,6 +43,7 @@ import { VoiceRecorderPanel } from "./VoiceRecorderPanel";
 import { EvidenceUploadPanel } from "./EvidenceUploadPanel";
 import { WageStatementCard } from "./WageStatementCard";
 import { ToastContainer, type ToastItem } from "@/components/ui/Toast";
+import { formatTemplate } from "@/components/ui/LocalizedText";
 
 function formatInr(val: number): string {
   const abs = Math.abs(val);
@@ -272,7 +273,7 @@ export function WorkerDashboard({
           <div className="mx-auto max-w-[1280px] flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="rounded-md bg-[#F59E32] px-2 py-0.5 text-xs font-bold text-[#081F33]">
-                SAMPLE DEMO
+                {t.dashboard.sampleDemoBadge}
               </span>
               <span>
                 Ramesh Kumar&apos;s illustrative case •{" "}
@@ -288,7 +289,7 @@ export function WorkerDashboard({
                   onClick={onRestartDemo}
                   className="inline-flex items-center gap-1 font-semibold text-[#F59E32] hover:underline cursor-pointer"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" /> Restart demo
+                  <RotateCcw className="h-3.5 w-3.5" /> {t.dashboard.restartDemo}
                 </button>
               )}
               <Link href="/start" className="font-semibold underline hover:text-[#F59E32]">
@@ -350,7 +351,7 @@ export function WorkerDashboard({
           <div className="rounded-2xl border border-[#F59E32]/50 bg-white p-4 sm:p-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-1">
               <span className="text-xs font-bold uppercase tracking-wider text-[#A84B08]">
-                Guided Walkthrough ({walkthroughStep + 1} / {DEMO_STEPS.length})
+                {t.dashboard.guidedWalkthrough} ({walkthroughStep + 1} / {DEMO_STEPS.length})
               </span>
               <p className="text-sm sm:text-base font-semibold text-[#102A43]">
                 {DEMO_STEPS[walkthroughStep]}
@@ -363,7 +364,7 @@ export function WorkerDashboard({
                   onClick={() => setWalkthroughStep((s) => s + 1)}
                   className="min-h-[40px] rounded-xl bg-[#102A43] px-4 text-xs font-bold text-white cursor-pointer"
                 >
-                  Next step
+                  {t.dashboard.nextStep}
                 </button>
               ) : null}
               <button
@@ -371,7 +372,7 @@ export function WorkerDashboard({
                 onClick={() => setWalkthroughStep(-1)}
                 className="min-h-[40px] rounded-xl border border-[#DFE5E8] px-3 text-xs font-semibold text-[#526574] cursor-pointer"
               >
-                Skip walkthrough
+                {t.dashboard.skipWalkthrough}
               </button>
             </div>
           </div>
@@ -474,7 +475,7 @@ export function WorkerDashboard({
               </p>
             </div>
             <div>
-              <p className="text-xs font-medium text-[#526574]">{t.dashboard.advance}</p>
+              <p className="text-xs font-medium text-[#526574]">{t.dashboard.advanceDeducted}</p>
               <p className="mt-0.5 text-lg font-bold text-[#102A43]">
                 {formatInr(Number(ledger.confirmed_advance_inr))}
               </p>
@@ -503,10 +504,10 @@ export function WorkerDashboard({
             {detailsOpen && (
               <div className="mt-4 space-y-3 border-t border-[#DFE5E8] pt-4">
                 <h3 className="text-sm font-bold text-[#102A43]">
-                  Attached Evidence ({auditCase.evidence_items.length})
+                  {formatTemplate(t.dashboard.attachedEvidence, { count: auditCase.evidence_items.length })}
                 </h3>
                 {auditCase.evidence_items.length === 0 ? (
-                  <p className="text-sm text-[#526574]">No evidence records attached yet.</p>
+                  <p className="text-sm text-[#526574]">{t.dashboard.noEvidence}</p>
                 ) : (
                   <div className="space-y-2.5">
                     {auditCase.evidence_items.map((ev) => (
@@ -549,14 +550,13 @@ export function WorkerDashboard({
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div className="space-y-1">
                 <span className="inline-block rounded-full bg-[#F59E32]/20 px-3 py-0.5 text-xs font-bold text-[#A84B08]">
-                  Attendance Review Needed
+                  {t.dashboard.attendanceBadge}
                 </span>
                 <h2 className="text-2xl font-extrabold text-[#102A43]">
-                  How many days did you actually work?
+                  {t.dashboard.attendanceQuestion}
                 </h2>
                 <p className="text-sm text-[#526574]">
-                  Different records show different days. Select the accurate
-                  count—confidence scores show OCR/audio clarity, not factual truth.
+                  {t.dashboard.attendanceHint}
                 </p>
               </div>
 
@@ -571,7 +571,7 @@ export function WorkerDashboard({
                 ) : (
                   <Sparkles className="h-4 w-4 text-[#A84B08]" />
                 )}
-                Compare reliability
+                {t.dashboard.compareReliability}
               </button>
             </div>
 
@@ -600,8 +600,8 @@ export function WorkerDashboard({
                     <p className="text-2xl font-extrabold text-[#102A43] tabular-nums">
                       {daysVal} days
                     </p>
-                    <p className="text-sm font-bold text-[#A84B08] tabular-nums">
-                      Est. balance {formatInr(estBal)}
+                    <p dir="ltr" className="text-sm font-bold text-[#A84B08] tabular-nums">
+                      {formatTemplate(t.dashboard.daysImpact, { amount: formatInr(estBal) })}
                     </p>
                     <p className="text-xs text-[#526574] line-clamp-2">
                       {fact.translated_excerpt}
@@ -628,7 +628,7 @@ export function WorkerDashboard({
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
               <div className="flex-1">
                 <label htmlFor="custom-days-input" className="block text-xs font-semibold text-[#526574] mb-1">
-                  Or enter another number of days
+                  {t.dashboard.customDaysLabel}
                 </label>
                 <input
                   id="custom-days-input"
@@ -636,7 +636,7 @@ export function WorkerDashboard({
                   inputMode="decimal"
                   min={1}
                   max={31}
-                  placeholder="e.g. 25"
+                  placeholder="25"
                   value={customDays}
                   onChange={(e) => {
                     setCustomDays(e.target.value);
@@ -655,15 +655,15 @@ export function WorkerDashboard({
                 }}
                 className="min-h-[48px] rounded-xl bg-[#102A43] px-6 text-sm font-bold text-white hover:bg-[#081F33] disabled:opacity-50 cursor-pointer"
               >
-                {resolving ? "Confirming…" : "Confirm working days"}
+                {resolving ? t.dashboard.confirming : t.dashboard.confirmDays}
               </button>
 
               <button
                 type="button"
-                onClick={() => addToast("info", "Kept as unresolved. You can confirm anytime later.")}
+                onClick={() => addToast("info", t.dashboard.unsureLater)}
                 className="min-h-[48px] rounded-xl border border-[#DFE5E8] bg-[#FAF8F3] px-4 text-sm font-semibold text-[#526574] cursor-pointer"
               >
-                I am unsure / Review later
+                {t.dashboard.unsureLater}
               </button>
             </div>
           </section>
@@ -705,27 +705,27 @@ export function WorkerDashboard({
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="text-xl font-extrabold text-[#102A43]">
-                Respectful WhatsApp Payment Reminder
+                {t.dashboard.reminderTitle}
               </h2>
               <p className="text-sm text-[#526574]">
-                Nothing is sent automatically. Review and edit before opening WhatsApp.
+                {t.dashboard.reminderSub}
               </p>
             </div>
 
             <div className="flex items-center gap-2">
               <select
-                aria-label="Reminder tone"
+                aria-label={t.dashboard.reminderTitle}
                 value={tone}
                 onChange={(e) => {
-                  const t = e.target.value as ReminderTone;
-                  setTone(t);
-                  if (reminder) handleLoadReminder(t);
+                  const tVal = e.target.value as ReminderTone;
+                  setTone(tVal);
+                  if (reminder) handleLoadReminder(tVal);
                 }}
                 className="min-h-[44px] rounded-xl border border-[#DFE5E8] bg-[#FAF8F3] px-3 text-sm font-semibold text-[#142B3C]"
               >
-                <option value="friendly">Friendly tone</option>
-                <option value="professional">Professional tone</option>
-                <option value="firm">Firm &amp; respectful tone</option>
+                <option value="friendly">{t.dashboard.toneFriendly}</option>
+                <option value="professional">{t.dashboard.toneProfessional}</option>
+                <option value="firm">{t.dashboard.toneFirm}</option>
               </select>
 
               <button
@@ -734,7 +734,7 @@ export function WorkerDashboard({
                 className="min-h-[44px] rounded-xl bg-[#102A43] px-4 text-sm font-bold text-white cursor-pointer"
               >
                 <MessageSquare className="h-4 w-4 inline mr-1.5" />
-                Draft message
+                {t.dashboard.draftMessage}
               </button>
             </div>
           </div>
@@ -759,7 +759,7 @@ export function WorkerDashboard({
                   className="inline-flex min-h-[48px] items-center gap-2 rounded-xl border border-[#DFE5E8] bg-white px-4 text-sm font-semibold text-[#102A43] cursor-pointer"
                 >
                   {copied ? <Check className="h-4 w-4 text-[#087A55]" /> : <Copy className="h-4 w-4" />}
-                  {copied ? "Copied" : "Copy message"}
+                  {copied ? t.dashboard.copied : t.dashboard.copyMessage}
                 </button>
 
                 <button
@@ -768,7 +768,7 @@ export function WorkerDashboard({
                   className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-[#087A55] px-5 text-sm font-bold text-white cursor-pointer"
                 >
                   <ExternalLink className="h-4 w-4" />
-                  Open WhatsApp
+                  {t.dashboard.openWhatsApp}
                 </button>
               </div>
             </div>
@@ -826,11 +826,10 @@ export function WorkerDashboard({
         >
           <div className="max-w-md w-full rounded-2xl bg-white p-6 space-y-4 border border-[#DFE5E8]">
             <h3 id="wa-modal-title" className="text-lg font-extrabold text-[#102A43]">
-              Open WhatsApp with this message?
+              {t.dashboard.waConfirmTitle}
             </h3>
             <p className="text-sm text-[#526574]">
-              Recipient: <strong>{auditCase.contractor_name}</strong>. WhatsApp will open
-              with your drafted message. No message is sent until you tap Send inside WhatsApp.
+              {t.dashboard.waConfirmBody}
             </p>
             <div className="flex justify-end gap-2.5">
               <button
@@ -838,7 +837,7 @@ export function WorkerDashboard({
                 onClick={() => setWaConfirmOpen(false)}
                 className="min-h-[44px] rounded-xl border border-[#DFE5E8] px-4 text-sm font-semibold text-[#526574] cursor-pointer"
               >
-                Cancel
+                {t.dashboard.cancel}
               </button>
               <button
                 type="button"
@@ -852,7 +851,7 @@ export function WorkerDashboard({
                 }}
                 className="min-h-[44px] rounded-xl bg-[#087A55] px-5 text-sm font-bold text-white cursor-pointer"
               >
-                Continue to WhatsApp
+                {t.dashboard.waProceed}
               </button>
             </div>
           </div>

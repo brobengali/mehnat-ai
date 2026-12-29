@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import type { EvidenceSourceType, LanguageCode } from "@/types/audit";
 import { submitAudioEvidence, submitTextEvidence } from "@/lib/api";
+import { useLanguage } from "@/components/LanguageProvider";
 
 interface Props {
   caseId: string;
@@ -35,6 +36,7 @@ export function VoiceRecorderPanel({
   onUpdated,
   onToast,
 }: Props) {
+  const { t } = useLanguage();
   const [state, setState] = useState<RecState>("idle");
   const [sourceType, setSourceType] = useState<EvidenceSourceType>("worker_voice");
   const [language, setLanguage] = useState<LanguageCode>(defaultLanguage);
@@ -244,9 +246,9 @@ export function VoiceRecorderPanel({
     <div className="rounded-2xl border border-[#DFE5E8] bg-white p-5 sm:p-6 space-y-5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h3 className="text-lg font-bold text-[#102A43]">Speak about your work</h3>
+          <h3 className="text-lg font-bold text-[#102A43]">{t.dashboard.voiceHeading}</h3>
           <p className="text-sm text-[#526574]">
-            Example: &ldquo;Maine November mein 26 din kaam kiya. Daily mazdoori 850 rupaye hai.&rdquo;
+            {t.onboarding.voiceExample}
           </p>
         </div>
 
