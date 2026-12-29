@@ -92,3 +92,119 @@ def test_multilingual_explain_endpoints():
         assert data["language"] == lang
         assert data["text"]
 
+
+def test_personal_case_creation_isolation_and_deletion():
+    create_resp = client.post(
+        "/api/cases",
+        json={
+            "worker_name": "Sita Devi",
+            "work_type": "Painting",
+            "work_location": "Pune",
+            "worker_language": "hi-IN",
+            "contractor_name": "Vikram",
+            "contractor_language": "mr-IN",
+            "period_label": "December 2026",
+            "daily_wage": 700,
+            "working_days": 20,
+            "payment_received": 10000,
+            "unknown_fields": ["overtime_payment"],
+        },
+    )
+    assert create_resp.status_code == 201
+    created = create_resp.json()
+    cid = created["case_id"]
+    assert created["is_demo"] is False
+    assert "overtime_payment" in created["unknown_fields"]
+    assert float(created["ledger"]["outstanding_amount_inr"]) == 4000.0
+
+    list_resp = client.get("/api/cases")
+    assert list_resp.status_code == 200
+    assert any(c["case_id"] == cid for c in list_resp.json())
+
+    del_resp = client.delete(f"/api/cases/{cid}")
+    assert del_resp.status_code == 200
+    assert client.get(f"/api/cases/{cid}").status_code == 404
+
+
+def test_demo_session_isolation():
+    r1 = client.get("/api/cases/demo?session_id=judge-a").json()
+    r2 = client.get("/api/cases/demo?session_id=judge-b").json()
+    assert r1["case_id"] != r2["case_id"]
+    contra_id = r1["contradictions"][0]["id"]
+    client.post(
+        f"/api/cases/{r1['case_id']}/resolve-contradiction?session_id=judge-a",
+        json={"contradiction_id": contra_id, "confirmed_value": 26},
+    )
+    assert client.get("/api/cases/demo?session_id=judge-a").json()["ledger"]["status"] == "finalized"
+    assert client.get("/api/cases/demo?session_id=judge-b").json()["ledger"]["status"] == "pending_clarification"
+
+
+def test_november_31_days_rejected():
+    client.post("/api/cases/demo/reset")
+    demo = client.get("/api/cases/demo").json()
+    contra_id = demo["contradictions"][0]["id"]
+    resp = client.post(
+        f"/api/cases/{demo['case_id']}/resolve-contradiction",
+        json={"contradiction_id": contra_id, "confirmed_value": 31, "resolution_note": "Regular days"},
+    )
+    assert resp.status_code == 400
+
+
+def test_duplicate_payment_prevented_and_document_upload():
+    created = client.post(
+        "/api/cases",
+        json={
+            "worker_name": "Arjun",
+            "period_label": "December 2026",
+            "daily_wage": 800,
+            "working_days": 10,
+        },
+    ).json()
+    cid = created["case_id"]
+
+    # Submit first UPI payment
+    p1 = client.post(
+        f"/api/cases/{cid}/evidence",
+        json={
+            "source_type": "payment_screenshot",
+            "title": "GPay #1",
+            "submitted_by": "Arjun",
+            "language": "en-IN",
+            "raw_text": "Paid ₹2,000 Ref ABC1234",
+        },
+    )
+    assert p1.status_code == 200
+
+    # Duplicate Ref rejected with 409
+    p2 = client.post(
+        f"/api/cases/{cid}/evidence",
+        json={
+            "source_type": "payment_screenshot",
+            "title": "GPay #1 copy",
+            "submitted_by": "Arjun",
+            "language": "en-IN",
+            "raw_text": "Paid ₹2,000 Ref ABC1234",
+        },
+    )
+    assert p2.status_code == 409
+
+    # Unsupported document MIME rejected with 400
+    bad_doc = client.post(
+        f"/api/cases/{cid}/evidence/document",
+        files={"file": ("malware.exe", b"MZ", "application/x-msdownload")},
+        data={"source_type": "attendance_register", "title": "Bad", "submitted_by": "Arjun", "language": "en-IN"},
+    )
+    assert bad_doc.status_code == 400
+
+    # Valid PNG upload succeeds and can be deleted
+    good_doc = client.post(
+        f"/api/cases/{cid}/evidence/document",
+        files={"file": ("register.png", b"\x89PNG\r\n\x1a\n", "image/png")},
+        data={"source_type": "attendance_register", "title": "Register photo", "submitted_by": "Arjun", "language": "en-IN"},
+    )
+    assert good_doc.status_code == 200
+    ev_id = good_doc.json()["evidence_items"][-1]["id"]
+    del_ev = client.delete(f"/api/cases/{cid}/evidence/{ev_id}")
+    assert del_ev.status_code == 200
+    client.delete(f"/api/cases/{cid}")
+

@@ -28,32 +28,34 @@ export interface LanguageOption {
   label: string;
   nativeLabel: string;
   ttsSupported: boolean;
+  rtl?: boolean;
+  fontFamily?: string;
 }
 
 export const LANGUAGE_OPTIONS: LanguageOption[] = [
-  { code: "hi-IN", label: "Hindi", nativeLabel: "हिन्दी", ttsSupported: true },
-  { code: "kn-IN", label: "Kannada", nativeLabel: "ಕನ್ನಡ", ttsSupported: true },
+  { code: "hi-IN", label: "Hindi", nativeLabel: "हिन्दी", ttsSupported: true, fontFamily: "Noto Sans Devanagari" },
+  { code: "kn-IN", label: "Kannada", nativeLabel: "ಕನ್ನಡ", ttsSupported: true, fontFamily: "Noto Sans Kannada" },
   { code: "en-IN", label: "English", nativeLabel: "English", ttsSupported: true },
-  { code: "bn-IN", label: "Bengali", nativeLabel: "বাংলা", ttsSupported: true },
-  { code: "ta-IN", label: "Tamil", nativeLabel: "தமிழ்", ttsSupported: true },
-  { code: "te-IN", label: "Telugu", nativeLabel: "తెలుగు", ttsSupported: true },
-  { code: "mr-IN", label: "Marathi", nativeLabel: "मराठी", ttsSupported: true },
-  { code: "gu-IN", label: "Gujarati", nativeLabel: "ગુજરાતી", ttsSupported: true },
-  { code: "ml-IN", label: "Malayalam", nativeLabel: "മലയാളം", ttsSupported: true },
-  { code: "pa-IN", label: "Punjabi", nativeLabel: "ਪੰਜਾਬੀ", ttsSupported: true },
-  { code: "od-IN", label: "Odia", nativeLabel: "ଓଡ଼ିଆ", ttsSupported: true },
-  { code: "as-IN", label: "Assamese", nativeLabel: "অসমীয়া", ttsSupported: false },
-  { code: "ur-IN", label: "Urdu", nativeLabel: "اردو", ttsSupported: false },
-  { code: "sa-IN", label: "Sanskrit", nativeLabel: "संस्कृतम्", ttsSupported: false },
-  { code: "ks-IN", label: "Kashmiri", nativeLabel: "कॉशुर", ttsSupported: false },
-  { code: "kok-IN", label: "Konkani", nativeLabel: "कोंकणी", ttsSupported: false },
-  { code: "mai-IN", label: "Maithili", nativeLabel: "मैथिली", ttsSupported: false },
-  { code: "mni-IN", label: "Manipuri", nativeLabel: "মৈতৈলোন্", ttsSupported: false },
-  { code: "ne-IN", label: "Nepali", nativeLabel: "नेपाली", ttsSupported: false },
-  { code: "brx-IN", label: "Bodo", nativeLabel: "बड़ो", ttsSupported: false },
-  { code: "doi-IN", label: "Dogri", nativeLabel: "डोगरी", ttsSupported: false },
-  { code: "sat-IN", label: "Santali", nativeLabel: "ᱥᱟᱱᱛᱟᱲᱤ", ttsSupported: false },
-  { code: "sd-IN", label: "Sindhi", nativeLabel: "सिंधी", ttsSupported: false },
+  { code: "bn-IN", label: "Bengali", nativeLabel: "বাংলা", ttsSupported: true, fontFamily: "Noto Sans Bengali" },
+  { code: "ta-IN", label: "Tamil", nativeLabel: "தமிழ்", ttsSupported: true, fontFamily: "Noto Sans Tamil" },
+  { code: "te-IN", label: "Telugu", nativeLabel: "తెలుగు", ttsSupported: true, fontFamily: "Noto Sans Telugu" },
+  { code: "mr-IN", label: "Marathi", nativeLabel: "मराठी", ttsSupported: true, fontFamily: "Noto Sans Devanagari" },
+  { code: "gu-IN", label: "Gujarati", nativeLabel: "ગુજરાતી", ttsSupported: true, fontFamily: "Noto Sans Gujarati" },
+  { code: "ml-IN", label: "Malayalam", nativeLabel: "മലയാളം", ttsSupported: true, fontFamily: "Noto Sans Malayalam" },
+  { code: "pa-IN", label: "Punjabi", nativeLabel: "ਪੰਜਾਬੀ", ttsSupported: true, fontFamily: "Noto Sans Gurmukhi" },
+  { code: "od-IN", label: "Odia", nativeLabel: "ଓଡ଼ିଆ", ttsSupported: true, fontFamily: "Noto Sans Oriya" },
+  { code: "as-IN", label: "Assamese", nativeLabel: "অসমীয়া", ttsSupported: false, fontFamily: "Noto Sans Bengali" },
+  { code: "ur-IN", label: "Urdu", nativeLabel: "اردو", ttsSupported: false, rtl: true, fontFamily: "Noto Sans Arabic" },
+  { code: "sa-IN", label: "Sanskrit", nativeLabel: "संस्कृतम्", ttsSupported: false, fontFamily: "Noto Sans Devanagari" },
+  { code: "ks-IN", label: "Kashmiri", nativeLabel: "कॉशुर", ttsSupported: false, fontFamily: "Noto Sans Devanagari" },
+  { code: "kok-IN", label: "Konkani", nativeLabel: "कोंकणी", ttsSupported: false, fontFamily: "Noto Sans Devanagari" },
+  { code: "mai-IN", label: "Maithili", nativeLabel: "मैथिली", ttsSupported: false, fontFamily: "Noto Sans Devanagari" },
+  { code: "mni-IN", label: "Manipuri", nativeLabel: "মৈতৈলোন্", ttsSupported: false, fontFamily: "Noto Sans Bengali" },
+  { code: "ne-IN", label: "Nepali", nativeLabel: "नेपाली", ttsSupported: false, fontFamily: "Noto Sans Devanagari" },
+  { code: "brx-IN", label: "Bodo", nativeLabel: "बड़ो", ttsSupported: false, fontFamily: "Noto Sans Devanagari" },
+  { code: "doi-IN", label: "Dogri", nativeLabel: "डोगरी", ttsSupported: false, fontFamily: "Noto Sans Devanagari" },
+  { code: "sat-IN", label: "Santali", nativeLabel: "ᱥᱟᱱᱛᱟᱲᱤ", ttsSupported: false, fontFamily: "Noto Sans Ol Chiki" },
+  { code: "sd-IN", label: "Sindhi", nativeLabel: "सिंधी", ttsSupported: false, rtl: true, fontFamily: "Noto Sans Arabic" },
 ];
 
 export type EvidenceSourceType =
@@ -155,6 +157,41 @@ export interface AuditCase {
   explanation_text_kn: string;
   explanation_text_en: string;
   sarvam_mode: "live" | "demo";
+  is_demo?: boolean;
+  work_type?: string;
+  unknown_fields?: string[];
+  created_at?: string;
+}
+
+export type ReminderTone = "friendly" | "professional" | "firm";
+
+export interface CaseSummary {
+  case_id: string;
+  worker_name: string;
+  work_type: string;
+  work_location: string;
+  period_label: string;
+  outstanding_amount_inr: number;
+  status: "finalized" | "pending_clarification";
+  evidence_count: number;
+  created_at: string;
+}
+
+export interface CreateCasePayload {
+  worker_name: string;
+  work_type?: string;
+  worker_origin?: string;
+  work_location?: string;
+  worker_language: LanguageCode;
+  contractor_name?: string;
+  contractor_language?: LanguageCode;
+  period_label: string;
+  daily_wage?: number | null;
+  working_days?: number | null;
+  overtime_payment?: number | null;
+  payment_received?: number | null;
+  confirmed_advance?: number | null;
+  unknown_fields?: string[];
 }
 
 export interface ExplanationResponse {

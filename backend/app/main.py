@@ -1,7 +1,11 @@
 from __future__ import annotations
 
+import re
 import uuid
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from decimal import Decimal
+from typing import Literal, Optional
+
+from fastapi import FastAPI, File, Form, Header, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
@@ -13,18 +17,24 @@ from app.engine.calculator import (
 from app.engine.contradiction import detect_contradictions, resolve_contradiction
 from app.models.schemas import (
     AuditCase,
+    CaseSummary,
+    CreateCaseRequest,
     EvidenceItem,
     EvidenceSourceType,
     ExplanationRequest,
     ExplanationResponse,
+    ExtractedFact,
+    FactFieldName,
     LanguageCode,
     PrismTriageResponse,
     ReminderResponse,
     ResolveContradictionRequest,
     SubmitEvidenceRequest,
+    VerificationStatus,
 )
 from app.services.demo_data import build_demo_case
 from app.services.sarvam_client import sarvam_service
+from app.services.storage import case_store, max_days_for_period
 
 app = FastAPI(
     title=settings.app_name,
@@ -40,19 +50,59 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# In-memory store for MVP (can be backed by PostgreSQL / Supabase via DATABASE_URL)
-_CASES: dict[str, AuditCase] = {}
+# Isolated per-visitor demo sessions (never mixed with personal customer cases)
+_DEMO_SESSIONS: dict[str, AuditCase] = {}
+_BASE_DEMO_ID = "case-bengaluru-nov-2026"
+
+ALLOWED_DOCUMENT_MIMES = {
+    "image/jpeg",
+    "image/jpg",
+    "image/png",
+    "image/webp",
+    "application/pdf",
+}
+ALLOWED_AUDIO_MIMES = {
+    "audio/wav",
+    "audio/x-wav",
+    "audio/mpeg",
+    "audio/mp3",
+    "audio/mp4",
+    "audio/m4a",
+    "audio/x-m4a",
+    "audio/webm",
+    "video/webm",
+    "application/octet-stream",
+}
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
 
 
-def _get_or_init_demo_case() -> AuditCase:
-    demo_id = "case-bengaluru-nov-2026"
-    if demo_id not in _CASES:
+def _demo_key(session_id: Optional[str]) -> str:
+    return session_id.strip() if session_id and session_id.strip() else "default"
+
+
+def _get_or_init_demo_case(session_id: Optional[str] = None) -> AuditCase:
+    key = _demo_key(session_id)
+    if key not in _DEMO_SESSIONS:
         mode = "live" if sarvam_service.is_live else "demo"
-        _CASES[demo_id] = build_demo_case(sarvam_mode=mode)
-    return _CASES[demo_id]
+        case = build_demo_case(sarvam_mode=mode)
+        if key != "default":
+            case.case_id = f"{_BASE_DEMO_ID}-{key[:12]}"
+        _DEMO_SESSIONS[key] = case
+    return _DEMO_SESSIONS[key]
 
 
-def _recompute_case(case: AuditCase) -> AuditCase:
+def _save_case(case: AuditCase, session_id: Optional[str] = None) -> AuditCase:
+    if case.is_demo or case.case_id.startswith(_BASE_DEMO_ID):
+        key = _demo_key(session_id)
+        if case.case_id != _BASE_DEMO_ID and key == "default":
+            suffix = case.case_id.replace(f"{_BASE_DEMO_ID}-", "", 1)
+            key = suffix or "default"
+        _DEMO_SESSIONS[key] = case
+        return case
+    return case_store.save(case)
+
+
+def _recompute_case(case: AuditCase, session_id: Optional[str] = None) -> AuditCase:
     facts, contradictions = detect_contradictions(case.facts, case.contradictions)
     ledger = calculate_wage_ledger(facts, contradictions)
     hi, kn, en = generate_multilingual_explanations(ledger)
@@ -64,7 +114,38 @@ def _recompute_case(case: AuditCase) -> AuditCase:
     case.explanation_text_kn = kn
     case.explanation_text_en = en
     case.sarvam_mode = "live" if sarvam_service.is_live else "demo"
-    return case
+    return _save_case(case, session_id=session_id)
+
+
+def _extract_tx_ref(text: str) -> Optional[str]:
+    m = re.search(r"(?:ref|utr|txn|txnid|id)[:\s#-]*([A-Za-z0-9]{4,24})", text, re.IGNORECASE)
+    return m.group(1).upper() if m else None
+
+
+def _check_duplicate_payment(
+    case: AuditCase, new_facts: list[ExtractedFact], raw_text: str
+) -> None:
+    tx_ref = _extract_tx_ref(raw_text)
+    if tx_ref:
+        for ev in case.evidence_items:
+            if ev.transaction_ref and ev.transaction_ref.upper() == tx_ref:
+                raise HTTPException(
+                    status_code=409,
+                    detail=f"Duplicate payment reference '{tx_ref}' already exists in this case.",
+                )
+    for nf in new_facts:
+        if nf.field_name == FactFieldName.PAYMENT_RECEIVED:
+            for existing in case.facts:
+                if (
+                    existing.field_name == FactFieldName.PAYMENT_RECEIVED
+                    and existing.verification_status != VerificationStatus.REJECTED
+                    and existing.value == nf.value
+                    and existing.original_excerpt.strip().lower() == nf.original_excerpt.strip().lower()
+                ):
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"Duplicate payment of {_format_inr(nf.value)} with matching details was already recorded.",
+                    )
 
 
 @app.get("/health")
@@ -77,34 +158,227 @@ async def health_check() -> dict[str, str | bool]:
     }
 
 
+@app.get("/api/cases", response_model=list[CaseSummary])
+async def list_personal_cases() -> list[CaseSummary]:
+    cases = case_store.list_personal()
+    return [
+        CaseSummary(
+            case_id=c.case_id,
+            worker_name=c.worker_name,
+            work_type=c.work_type,
+            work_location=c.work_location,
+            period_label=c.period_label,
+            outstanding_amount_inr=c.ledger.outstanding_amount_inr,
+            status=c.ledger.status,
+            evidence_count=len(c.evidence_items),
+            created_at=c.created_at,
+        )
+        for c in cases
+    ]
+
+
+@app.post("/api/cases", response_model=AuditCase, status_code=201)
+async def create_personal_case(payload: CreateCaseRequest) -> AuditCase:
+    case_id = f"case-{uuid.uuid4().hex[:10]}"
+    ev_items: list[EvidenceItem] = []
+    facts: list[ExtractedFact] = []
+
+    def add_initial_fact(
+        field_name: FactFieldName,
+        label: str,
+        value: Optional[Decimal],
+        unit: str,
+        source_type: EvidenceSourceType,
+        title: str,
+    ) -> None:
+        if value is None or field_name.value in payload.unknown_fields:
+            return
+        ev_id = f"ev-{uuid.uuid4().hex[:8]}"
+        ev_items.append(
+            EvidenceItem(
+                id=ev_id,
+                source_type=source_type,
+                title=title,
+                submitted_by=payload.worker_name,
+                language=payload.worker_language,
+                timestamp_label="Onboarding entry",
+                raw_transcript_or_ocr=f"{label}: {value:g} {unit}",
+                english_translation=f"{label}: {value:g} {unit}",
+            )
+        )
+        facts.append(
+            ExtractedFact(
+                id=f"fact-{uuid.uuid4().hex[:8]}",
+                field_name=field_name,
+                label=label,
+                value=value,
+                unit=unit,
+                source_id=ev_id,
+                source_title=title,
+                source_type=source_type,
+                source_language=payload.worker_language,
+                original_excerpt=f"{label}: {value:g} {unit}",
+                translated_excerpt=f"{label}: {value:g} {unit}",
+                audio_timestamp_or_region="Worker onboarding",
+                confidence=1.0,
+                verification_status=VerificationStatus.VERIFIED,
+            )
+        )
+
+    if payload.working_days is not None and "working_days" not in payload.unknown_fields:
+        max_days = max_days_for_period(payload.period_label)
+        if payload.working_days > max_days:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{payload.period_label} cannot exceed {max_days} working days without shift details.",
+            )
+
+    add_initial_fact(
+        FactFieldName.DAILY_WAGE,
+        "Agreed daily wage",
+        payload.daily_wage,
+        "INR",
+        EvidenceSourceType.SALARY_AGREEMENT,
+        "Worker-entered daily wage",
+    )
+    add_initial_fact(
+        FactFieldName.WORKING_DAYS,
+        "Working days",
+        payload.working_days,
+        "days",
+        EvidenceSourceType.WORKER_VOICE,
+        "Worker-entered working days",
+    )
+    add_initial_fact(
+        FactFieldName.OVERTIME_PAYMENT,
+        "Agreed overtime payment",
+        payload.overtime_payment,
+        "INR",
+        EvidenceSourceType.SALARY_AGREEMENT,
+        "Worker-entered overtime",
+    )
+    add_initial_fact(
+        FactFieldName.PAYMENT_RECEIVED,
+        "Payment received",
+        payload.payment_received,
+        "INR",
+        EvidenceSourceType.PAYMENT_SCREENSHOT,
+        "Worker-entered payments received",
+    )
+    add_initial_fact(
+        FactFieldName.CONFIRMED_ADVANCE,
+        "Confirmed advance",
+        payload.confirmed_advance,
+        "INR",
+        EvidenceSourceType.PAYMENT_SCREENSHOT,
+        "Worker-entered advance",
+    )
+
+    case = AuditCase(
+        case_id=case_id,
+        worker_name=payload.worker_name.strip(),
+        work_type=payload.work_type.strip() or "Construction",
+        worker_origin=payload.worker_origin.strip(),
+        work_location=payload.work_location.strip(),
+        worker_language=payload.worker_language,
+        contractor_name=payload.contractor_name.strip() or "Contractor",
+        contractor_language=payload.contractor_language,
+        period_label=payload.period_label.strip(),
+        evidence_items=ev_items,
+        facts=facts,
+        contradictions=[],
+        ledger=calculate_wage_ledger(facts, []),
+        sarvam_mode="live" if sarvam_service.is_live else "demo",
+        is_demo=False,
+        unknown_fields=payload.unknown_fields,
+    )
+    return _recompute_case(case)
+
+
 @app.get("/api/cases/demo", response_model=AuditCase)
-async def get_demo_case() -> AuditCase:
-    return _get_or_init_demo_case()
+async def get_demo_case(
+    session_id: Optional[str] = Query(default=None),
+    x_demo_session: Optional[str] = Header(default=None),
+) -> AuditCase:
+    return _get_or_init_demo_case(session_id or x_demo_session)
 
 
 @app.post("/api/cases/demo/reset", response_model=AuditCase)
-async def reset_demo_case() -> AuditCase:
+async def reset_demo_case(
+    session_id: Optional[str] = Query(default=None),
+    x_demo_session: Optional[str] = Header(default=None),
+) -> AuditCase:
+    key = _demo_key(session_id or x_demo_session)
     mode = "live" if sarvam_service.is_live else "demo"
     case = build_demo_case(sarvam_mode=mode)
-    _CASES[case.case_id] = case
+    if key != "default":
+        case.case_id = f"{_BASE_DEMO_ID}-{key[:12]}"
+    _DEMO_SESSIONS[key] = case
     return case
 
 
-@app.get("/api/cases/{case_id}", response_model=AuditCase)
-async def get_case(case_id: str) -> AuditCase:
-    if case_id == "case-bengaluru-nov-2026":
-        return _get_or_init_demo_case()
-    case = _CASES.get(case_id)
+def _resolve_case(case_id: str, session_id: Optional[str] = None) -> AuditCase:
+    if case_id == _BASE_DEMO_ID:
+        return _get_or_init_demo_case(session_id)
+    if case_id.startswith(f"{_BASE_DEMO_ID}-"):
+        suffix = case_id.replace(f"{_BASE_DEMO_ID}-", "", 1)
+        return _get_or_init_demo_case(suffix)
+    case = case_store.get(case_id)
     if not case:
         raise HTTPException(status_code=404, detail=f"Audit case '{case_id}' not found.")
     return case
 
 
+@app.get("/api/cases/{case_id}", response_model=AuditCase)
+async def get_case(
+    case_id: str,
+    session_id: Optional[str] = Query(default=None),
+    x_demo_session: Optional[str] = Header(default=None),
+) -> AuditCase:
+    return _resolve_case(case_id, session_id or x_demo_session)
+
+
+@app.delete("/api/cases/{case_id}")
+async def delete_personal_case(case_id: str) -> dict[str, bool | str]:
+    if case_id.startswith(_BASE_DEMO_ID):
+        raise HTTPException(
+            status_code=400, detail="Sample demonstration cases cannot be permanently deleted."
+        )
+    deleted = case_store.delete(case_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail=f"Audit case '{case_id}' not found.")
+    return {"deleted": True, "case_id": case_id}
+
+
 @app.post("/api/cases/{case_id}/resolve-contradiction", response_model=AuditCase)
 async def resolve_case_contradiction(
-    case_id: str, payload: ResolveContradictionRequest
+    case_id: str,
+    payload: ResolveContradictionRequest,
+    session_id: Optional[str] = Query(default=None),
+    x_demo_session: Optional[str] = Header(default=None),
 ) -> AuditCase:
-    case = await get_case(case_id)
+    eff_session = session_id or x_demo_session
+    case = _resolve_case(case_id, eff_session)
+
+    target = next((c for c in case.contradictions if c.id == payload.contradiction_id), None)
+    if target is None:
+        raise HTTPException(
+            status_code=404, detail=f"Contradiction '{payload.contradiction_id}' not found."
+        )
+
+    if payload.confirmed_value < 0:
+        raise HTTPException(status_code=400, detail="Confirmed value cannot be negative.")
+
+    if target.field_name == FactFieldName.WORKING_DAYS:
+        max_days = max_days_for_period(case.period_label)
+        note_l = payload.resolution_note.lower()
+        has_shift_note = any(k in note_l for k in ("shift", "double", "overtime"))
+        if payload.confirmed_value > max_days and not has_shift_note:
+            raise HTTPException(
+                status_code=400,
+                detail=f"{case.period_label} has at most {max_days} calendar days. Mention shift work in the note if applicable.",
+            )
+
     try:
         updated_facts, updated_contradictions = resolve_contradiction(
             case.facts,
@@ -118,15 +392,22 @@ async def resolve_case_contradiction(
 
     case.facts = updated_facts
     case.contradictions = updated_contradictions
-    return _recompute_case(case)
+    return _recompute_case(case, session_id=eff_session)
 
 
 @app.post("/api/cases/{case_id}/evidence", response_model=AuditCase)
-async def submit_evidence(case_id: str, payload: SubmitEvidenceRequest) -> AuditCase:
-    case = await get_case(case_id)
+async def submit_evidence(
+    case_id: str,
+    payload: SubmitEvidenceRequest,
+    session_id: Optional[str] = Query(default=None),
+    x_demo_session: Optional[str] = Header(default=None),
+) -> AuditCase:
+    eff_session = session_id or x_demo_session
+    case = _resolve_case(case_id, eff_session)
     english_text = await sarvam_service.translate_to_english(
         payload.raw_text, payload.language
     )
+    tx_ref = _extract_tx_ref(payload.raw_text)
     evidence = EvidenceItem(
         id=f"ev-{uuid.uuid4().hex[:8]}",
         source_type=payload.source_type,
@@ -136,13 +417,15 @@ async def submit_evidence(case_id: str, payload: SubmitEvidenceRequest) -> Audit
         timestamp_label=payload.timestamp_label,
         raw_transcript_or_ocr=payload.raw_text,
         english_translation=english_text,
+        transaction_ref=tx_ref,
     )
     extracted = await sarvam_service.extract_facts_from_evidence(
         evidence, payload.audio_timestamp_or_region
     )
+    _check_duplicate_payment(case, extracted, payload.raw_text)
     case.evidence_items.append(evidence)
     case.facts.extend(extracted)
-    return _recompute_case(case)
+    return _recompute_case(case, session_id=eff_session)
 
 
 @app.post("/api/cases/{case_id}/evidence/audio", response_model=AuditCase)
@@ -153,9 +436,22 @@ async def submit_audio_evidence(
     title: str = Form("Uploaded Voice Note"),
     submitted_by: str = Form("Worker"),
     language: LanguageCode = Form(LanguageCode.HINDI),
+    session_id: Optional[str] = Query(default=None),
+    x_demo_session: Optional[str] = Header(default=None),
 ) -> AuditCase:
-    case = await get_case(case_id)
+    eff_session = session_id or x_demo_session
+    case = _resolve_case(case_id, eff_session)
+    mime = (file.content_type or "application/octet-stream").lower().split(";")[0].strip()
+    if mime not in ALLOWED_AUDIO_MIMES and not mime.startswith("audio/"):
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported audio format '{mime}'. Please upload WAV, MP3, M4A, or WEBM.",
+        )
+
     audio_bytes = await file.read()
+    if len(audio_bytes) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Audio file exceeds 10 MB limit.")
+
     transcript, english_text = await sarvam_service.transcribe_audio(
         audio_bytes, file.filename or "voice.wav", language
     )
@@ -169,18 +465,102 @@ async def submit_audio_evidence(
         raw_transcript_or_ocr=transcript,
         english_translation=english_text,
         media_duration_or_size=f"{max(1, len(audio_bytes) // 1024)} KB",
+        file_name=file.filename,
+        file_mime=mime,
     )
     extracted = await sarvam_service.extract_facts_from_evidence(
         evidence, "Uploaded Audio 00:00+"
     )
     case.evidence_items.append(evidence)
     case.facts.extend(extracted)
-    return _recompute_case(case)
+    return _recompute_case(case, session_id=eff_session)
+
+
+@app.post("/api/cases/{case_id}/evidence/document", response_model=AuditCase)
+async def submit_document_evidence(
+    case_id: str,
+    file: UploadFile = File(...),
+    source_type: EvidenceSourceType = Form(EvidenceSourceType.ATTENDANCE_REGISTER),
+    title: str = Form("Uploaded Document"),
+    submitted_by: str = Form("Worker"),
+    language: LanguageCode = Form(LanguageCode.ENGLISH),
+    manual_note: str = Form(""),
+    session_id: Optional[str] = Query(default=None),
+    x_demo_session: Optional[str] = Header(default=None),
+) -> AuditCase:
+    eff_session = session_id or x_demo_session
+    case = _resolve_case(case_id, eff_session)
+
+    mime = (file.content_type or "").lower().split(";")[0].strip()
+    fname = (file.filename or "document").lower()
+    valid_ext = fname.endswith((".jpg", ".jpeg", ".png", ".webp", ".pdf"))
+    if mime not in ALLOWED_DOCUMENT_MIMES and not valid_ext:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unsupported document type '{mime or fname}'. Allowed: JPG, JPEG, PNG, WEBP, PDF.",
+        )
+
+    doc_bytes = await file.read()
+    if len(doc_bytes) == 0:
+        raise HTTPException(status_code=400, detail="Uploaded file is empty.")
+    if len(doc_bytes) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Document exceeds 10 MB size limit.")
+
+    raw_ocr, english_ocr, _needs_manual = await sarvam_service.parse_document(
+        doc_bytes, file.filename or "document", mime or "application/octet-stream", language
+    )
+    combined_raw = f"{raw_ocr}\n{manual_note}".strip() if manual_note.strip() else raw_ocr
+    combined_en = f"{english_ocr}\n{manual_note}".strip() if manual_note.strip() else english_ocr
+    tx_ref = _extract_tx_ref(combined_raw)
+
+    evidence = EvidenceItem(
+        id=f"ev-{uuid.uuid4().hex[:8]}",
+        source_type=source_type,
+        title=title,
+        submitted_by=submitted_by,
+        language=language,
+        timestamp_label="Uploaded Document",
+        raw_transcript_or_ocr=combined_raw,
+        english_translation=combined_en,
+        media_duration_or_size=f"{max(1, len(doc_bytes) // 1024)} KB",
+        file_name=file.filename,
+        file_mime=mime,
+        transaction_ref=tx_ref,
+    )
+    extracted = await sarvam_service.extract_facts_from_evidence(
+        evidence, file.filename or "Uploaded Document"
+    )
+    _check_duplicate_payment(case, extracted, combined_raw)
+    case.evidence_items.append(evidence)
+    case.facts.extend(extracted)
+    return _recompute_case(case, session_id=eff_session)
+
+
+@app.delete("/api/cases/{case_id}/evidence/{evidence_id}", response_model=AuditCase)
+async def delete_evidence_item(
+    case_id: str,
+    evidence_id: str,
+    session_id: Optional[str] = Query(default=None),
+    x_demo_session: Optional[str] = Header(default=None),
+) -> AuditCase:
+    eff_session = session_id or x_demo_session
+    case = _resolve_case(case_id, eff_session)
+    before = len(case.evidence_items)
+    case.evidence_items = [e for e in case.evidence_items if e.id != evidence_id]
+    if len(case.evidence_items) == before:
+        raise HTTPException(status_code=404, detail=f"Evidence '{evidence_id}' not found.")
+    case.facts = [f for f in case.facts if f.source_id != evidence_id]
+    return _recompute_case(case, session_id=eff_session)
 
 
 @app.post("/api/cases/{case_id}/explain", response_model=ExplanationResponse)
-async def explain_case(case_id: str, payload: ExplanationRequest) -> ExplanationResponse:
-    case = await get_case(case_id)
+async def explain_case(
+    case_id: str,
+    payload: ExplanationRequest,
+    session_id: Optional[str] = Query(default=None),
+    x_demo_session: Optional[str] = Header(default=None),
+) -> ExplanationResponse:
+    case = _resolve_case(case_id, session_id or x_demo_session)
     text_map = {
         LanguageCode.HINDI: case.explanation_text_hi,
         LanguageCode.KANNADA: case.explanation_text_kn,
@@ -201,29 +581,61 @@ async def explain_case(case_id: str, payload: ExplanationRequest) -> Explanation
 
 
 @app.get("/api/cases/{case_id}/reminder", response_model=ReminderResponse)
-async def generate_payment_reminder(case_id: str) -> ReminderResponse:
-    case = await get_case(case_id)
+async def generate_payment_reminder(
+    case_id: str,
+    tone: Literal["friendly", "professional", "firm"] = Query(default="professional"),
+    session_id: Optional[str] = Query(default=None),
+    x_demo_session: Optional[str] = Header(default=None),
+) -> ReminderResponse:
+    case = _resolve_case(case_id, session_id or x_demo_session)
     outstanding = case.ledger.outstanding_amount_inr
     formatted = _format_inr(outstanding)
     days = int(case.ledger.working_days)
+    expected = _format_inr(case.ledger.total_expected_inr)
+    received = _format_inr(case.ledger.payment_received_inr)
+    advance = _format_inr(case.ledger.confirmed_advance_inr)
+
+    if tone == "friendly":
+        en_msg = (
+            f"Namaste {case.contractor_name} ji, hope you are doing well. As per my {case.period_label} work notes "
+            f"({days} days), {formatted} appears to be remaining after {received} paid and {advance} advance. "
+            "Could you please check and let me know when the remaining amount can be sent? Thank you."
+        )
+        hi_msg = (
+            f"Namaste {case.contractor_name} ji, ummeed hai aap theek honge. Mere {case.period_label} ke {days} din ke kaam "
+            f"ke hisaab se {received} milne aur {advance} advance ke baad {formatted} baaki lag rahe hain. "
+            "Kripya ek baar dekh kar bata dein ki baaki payment kab tak ho payega. Dhanyavaad."
+        )
+    elif tone == "firm":
+        en_msg = (
+            f"Namaste {case.contractor_name}, this is a follow-up regarding the verified {case.period_label} wage record "
+            f"for {case.worker_name} ({days} days). Out of {expected} earned, {received} was paid and {advance} adjusted, "
+            f"leaving {formatted} outstanding. Kindly review and clear the balance via UPI at your earliest."
+        )
+        hi_msg = (
+            f"Namaste {case.contractor_name} ji, {case.period_label} ke {days} din ke kaam ({case.worker_name}) ke hisaab se "
+            f"kul {expected} mein se {received} aur {advance} advance ke baad {formatted} baaki hain. "
+            "Kripya hisaab check karke baaki rashi jald UPI se bhejne ki kripa karein."
+        )
+    else:
+        en_msg = (
+            f"Hello {case.contractor_name}, as per the verified {case.period_label} attendance & wage ledger for "
+            f"{case.worker_name} ({days} days), out of {expected} total expected, "
+            f"{received} has been received and {advance} advance adjusted. "
+            f"Kindly clear the remaining balance of {formatted} via UPI. Thank you."
+        )
+        hi_msg = (
+            f"Namaste {case.contractor_name} ji, {case.period_label} ke {days} din ke kaam ({case.worker_name}) ke hisaab se "
+            f"kul {expected} mein se {received} mil chuke hain "
+            f"aur {advance} advance kata hai. "
+            f"Baaki {formatted} ka payment kripya UPI se bhej dein. Dhanyavaad."
+        )
 
     kn_msg = (
         f"ನಮಸ್ಕಾರ {case.contractor_name} ಅವರೇ, {case.period_label} ತಿಂಗಳ {days} ದಿನಗಳ ಕೆಲಸದ ಲೆಕ್ಕದ ಪ್ರಕಾರ "
-        f"({case.worker_name}), ಒಟ್ಟು {_format_inr(case.ledger.total_expected_inr)} ರಲ್ಲಿ "
-        f"{_format_inr(case.ledger.payment_received_inr)} ಪಾವತಿಯಾಗಿದೆ ಮತ್ತು {_format_inr(case.ledger.confirmed_advance_inr)} ಮುಂಗಡ ಕಡಿತವಾಗಿದೆ. "
+        f"({case.worker_name}), ಒಟ್ಟು {expected} ರಲ್ಲಿ "
+        f"{received} ಪಾವತಿಯಾಗಿದೆ ಮತ್ತು {advance} ಮುಂಗಡ ಕಡಿತವಾಗಿದೆ. "
         f"ಬಾಕಿ ಇರುವ {formatted} ಹಣವನ್ನು ದಯವಿಟ್ಟು UPI ಮೂಲಕ ಪಾವತಿಸಿ. ಧನ್ಯವಾದಗಳು."
-    )
-    hi_msg = (
-        f"Namaste {case.contractor_name} ji, {case.period_label} ke {days} din ke kaam ({case.worker_name}) ke hisaab se "
-        f"kul {_format_inr(case.ledger.total_expected_inr)} mein se {_format_inr(case.ledger.payment_received_inr)} mil chuke hain "
-        f"aur {_format_inr(case.ledger.confirmed_advance_inr)} advance kata hai. "
-        f"Baaki {formatted} ka payment kripya UPI se bhej dein. Dhanyavaad."
-    )
-    en_msg = (
-        f"Hello {case.contractor_name}, as per the verified {case.period_label} attendance & wage ledger for "
-        f"{case.worker_name} ({days} days), out of {_format_inr(case.ledger.total_expected_inr)} total expected, "
-        f"{_format_inr(case.ledger.payment_received_inr)} has been received and {_format_inr(case.ledger.confirmed_advance_inr)} advance adjusted. "
-        f"Kindly clear the remaining balance of {formatted} via UPI. Thank you."
     )
 
     return ReminderResponse(
@@ -238,9 +650,12 @@ async def generate_payment_reminder(case_id: str) -> ReminderResponse:
 
 @app.post("/api/cases/{case_id}/prism-triage", response_model=PrismTriageResponse)
 async def prism_triage_contradiction(
-    case_id: str, contradiction_id: str | None = None
+    case_id: str,
+    contradiction_id: str | None = None,
+    session_id: Optional[str] = Query(default=None),
+    x_demo_session: Optional[str] = Header(default=None),
 ) -> PrismTriageResponse:
-    case = await get_case(case_id)
+    case = _resolve_case(case_id, session_id or x_demo_session)
     target = next(
         (
             c

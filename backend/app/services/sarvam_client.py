@@ -124,6 +124,48 @@ class SarvamService:
         demo_text = f"Demo Saaras transcription for {filename} ({language.value})"
         return demo_text, demo_text
 
+    async def parse_document(
+        self,
+        file_bytes: bytes,
+        filename: str,
+        mime_type: str,
+        language: LanguageCode,
+    ) -> tuple[str, str, bool]:
+        """
+        Parse an uploaded attendance register, UPI screenshot, or wage agreement
+        using Sarvam Document AI when live.
+        Returns (raw_ocr_text, english_translation, requires_manual_review).
+        Never fabricates financial numbers when offline or if extraction fails.
+        """
+        if self.is_live:
+            try:
+                async with httpx.AsyncClient(timeout=35.0) as client:
+                    resp = await client.post(
+                        f"{self.base_url}/doc-ai/v1/job/parse",
+                        headers={"api-subscription-key": self.api_key},
+                        files={"file": (filename, file_bytes, mime_type)},
+                        data={"language": language.value},
+                    )
+                    resp.raise_for_status()
+                    data = resp.json()
+                    extracted_text = (
+                        data.get("text")
+                        or data.get("content")
+                        or data.get("markdown")
+                        or ""
+                    ).strip()
+                    if extracted_text:
+                        english = await self.translate_to_english(extracted_text, language)
+                        return extracted_text, english, False
+            except Exception:
+                pass
+
+        notice = (
+            f"Uploaded file '{filename}' ({mime_type}, {max(1, len(file_bytes) // 1024)} KB). "
+            "Automatic OCR is unavailable in offline/demo mode; please verify or enter the amount/days manually."
+        )
+        return notice, notice, True
+
     async def extract_facts_from_evidence(
         self,
         evidence: EvidenceItem,

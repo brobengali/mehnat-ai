@@ -1,16 +1,18 @@
 @import "tailwindcss";
 
 :root {
-  --color-primary: #1d4ed8;
-  --color-navy: #0f2454;
-  --color-bg: #f5f7fb;
-  --color-surface: #ffffff;
-  --color-text: #101828;
-  --color-text-secondary: #475467;
-  --color-success: #047857;
-  --color-warning: #b45309;
-  --color-danger: #b91c1c;
-  --color-border: #e2e8f0;
+  --color-navy: #102A43;
+  --color-deep-navy: #081F33;
+  --color-ivory: #FAF8F3;
+  --color-surface: #FFFFFF;
+  --color-saffron: #F59E32;
+  --color-dark-saffron: #A84B08;
+  --color-success: #087A55;
+  --color-soft-green: #E8F7EF;
+  --color-text: #142B3C;
+  --color-text-secondary: #526574;
+  --color-border: #DFE5E8;
+  --color-error: #B42318;
 }
 
 html {
@@ -19,18 +21,41 @@ html {
 }
 
 body {
-  background-color: var(--color-bg);
+  background-color: var(--color-ivory);
   color: var(--color-text);
-  font-family: var(--font-inter), var(--font-devanagari), var(--font-kannada),
-    var(--font-bengali), var(--font-tamil), var(--font-telugu),
-    var(--font-gujarati), var(--font-malayalam), var(--font-gurmukhi),
-    var(--font-oriya), var(--font-arabic), var(--font-ol-chiki),
+  font-family: var(--font-inter), var(--font-indic, "Noto Sans Devanagari"),
     system-ui, -apple-system, sans-serif;
+  font-size: 17px;
+  line-height: 1.6;
   overflow-x: hidden;
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-jakarta), var(--font-inter), var(--font-indic, "Noto Sans Devanagari"),
+    system-ui, -apple-system, sans-serif;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Editorial attendance-tick underline */
+.editorial-highlight {
+  position: relative;
+  display: inline-block;
+  z-index: 1;
+}
+
+.editorial-highlight::after {
+  content: "";
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  bottom: 0.08em;
+  height: 0.34em;
+  background-color: rgba(245, 158, 50, 0.38);
+  border-radius: 4px;
+  z-index: -1;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -309,4 +309,5 @@ def build_demo_case(sarvam_mode: str = "demo") -> AuditCase:
         explanation_text_kn=kn,
         explanation_text_en=en,
         sarvam_mode="live" if sarvam_mode == "live" else "demo",
+        is_demo=True,
     )

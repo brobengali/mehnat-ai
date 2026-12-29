@@ -69,6 +69,9 @@ class EvidenceItem(BaseModel):
     raw_transcript_or_ocr: str
     english_translation: str
     media_duration_or_size: str = ""
+    file_name: Optional[str] = None
+    file_mime: Optional[str] = None
+    transaction_ref: Optional[str] = None
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 
@@ -156,6 +159,39 @@ class AuditCase(BaseModel):
     explanation_text_kn: str = ""
     explanation_text_en: str = ""
     sarvam_mode: Literal["live", "demo"] = "demo"
+    is_demo: bool = False
+    work_type: str = "Construction"
+    unknown_fields: list[str] = Field(default_factory=list)
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class CreateCaseRequest(BaseModel):
+    worker_name: str = Field(min_length=1, max_length=120)
+    work_type: str = Field(default="Construction", max_length=120)
+    worker_origin: str = Field(default="", max_length=120)
+    work_location: str = Field(default="", max_length=120)
+    worker_language: LanguageCode = LanguageCode.HINDI
+    contractor_name: str = Field(default="", max_length=120)
+    contractor_language: LanguageCode = LanguageCode.KANNADA
+    period_label: str = Field(min_length=1, max_length=80)
+    daily_wage: Optional[Decimal] = Field(default=None, ge=0)
+    working_days: Optional[Decimal] = Field(default=None, ge=0)
+    overtime_payment: Optional[Decimal] = Field(default=None, ge=0)
+    payment_received: Optional[Decimal] = Field(default=None, ge=0)
+    confirmed_advance: Optional[Decimal] = Field(default=None, ge=0)
+    unknown_fields: list[str] = Field(default_factory=list)
+
+
+class CaseSummary(BaseModel):
+    case_id: str
+    worker_name: str
+    work_type: str
+    work_location: str
+    period_label: str
+    outstanding_amount_inr: Decimal
+    status: Literal["finalized", "pending_clarification"]
+    evidence_count: int
+    created_at: datetime
 
 
 class ResolveContradictionRequest(BaseModel):
